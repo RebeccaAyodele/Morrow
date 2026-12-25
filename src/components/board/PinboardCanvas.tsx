@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Minus, Plus, RotateCcw } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 
 interface PinboardCanvasProps {
   /** Key that resets pan/zoom gently when switching board levels */
@@ -325,18 +325,6 @@ export function PinboardCanvas({
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
-
-        {(pan.x !== 0 || pan.y !== 0 || zoom !== DEFAULT_ZOOM) && (
-          <button
-            type="button"
-            onClick={resetView}
-            aria-label="Re-center board"
-            title="Re-center board (Ctrl + 0)"
-            className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-full border-l border-paper-edge pl-1 hover:bg-paper-warm hover:text-ink"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
-        )}
       </div>
     </div>
   );
