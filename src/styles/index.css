@@ -1,0 +1,292 @@
+@import "tailwindcss";
+
+@theme {
+  --font-cursive: "Caveat", cursive;
+  --font-hand: "Patrick Hand", cursive;
+  --font-clean: "Nunito", system-ui, -apple-system, sans-serif;
+
+  --color-paper: #faf6ef;
+  --color-paper-warm: #f4ede0;
+  --color-paper-edge: #dfd4c2;
+  --color-ink: #241f1a;
+  --color-ink-muted: #6f6559;
+  --color-ink-faint: #a19688;
+  --color-accent-sky: #a5d8ff;
+  --color-accent-sage: #b7e4c7;
+  --color-accent-peach: #ffd6ba;
+  --color-accent-lavender: #d8c7ff;
+  --color-accent-butter: #fff0b3;
+}
+
+:root {
+  --board-base: #ffffff;
+  --board-tint: #a5d8ff;
+  font-family: var(--font-hand);
+  color: var(--color-ink);
+  background-color: var(--board-base);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+/* Gingham / Checkered background template (default from Excalidraw design) */
+.bg-template-gingham {
+  background-color: var(--board-base);
+  background-image:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--board-tint) 40%, transparent) 50%,
+      transparent 50%
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--board-tint) 40%, transparent) 50%,
+      transparent 50%
+    );
+  background-size: 96px 96px;
+  background-attachment: fixed;
+}
+
+/* Dot Grid journal template */
+.bg-template-dots {
+  background-color: #faf7f2;
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--board-tint) 65%, #8c7f70) 1.5px,
+    transparent 1.5px
+  );
+  background-size: 24px 24px;
+  background-attachment: fixed;
+}
+
+/* Lined / Ruled notebook template */
+.bg-template-lined {
+  background-color: #fcfaf5;
+  background-image: linear-gradient(
+    to bottom,
+    transparent 31px,
+    color-mix(in srgb, var(--board-tint) 55%, #d6cbbd) 32px
+  );
+  background-size: 100% 32px;
+  background-attachment: fixed;
+}
+
+/* Plain warm linen template */
+.bg-template-linen {
+  background-color: color-mix(in srgb, var(--board-tint) 18%, #faf6ef);
+}
+
+/* Floral botanical wallpaper template */
+.bg-template-floral {
+  background-color: color-mix(in srgb, var(--board-tint) 24%, #fdfaf6);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%235b4c42' stroke-opacity='0.14' stroke-width='1.3'%3E%3Cg transform='translate(30 30)'%3E%3Ccircle cx='0' cy='-9' r='5.5'/%3E%3Ccircle cx='8.5' cy='-3' r='5.5'/%3E%3Ccircle cx='5.5' cy='7' r='5.5'/%3E%3Ccircle cx='-5.5' cy='7' r='5.5'/%3E%3Ccircle cx='-8.5' cy='-3' r='5.5'/%3E%3Ccircle cx='0' cy='0' r='3' fill='%235b4c42' fill-opacity='0.12'/%3E%3Cpath d='M0 12 Q4 20 11 23'/%3E%3C/g%3E%3Cg transform='translate(92 86)'%3E%3Ccircle cx='0' cy='-8' r='5'/%3E%3Ccircle cx='7.5' cy='-2.5' r='5'/%3E%3Ccircle cx='4.8' cy='6.5' r='5'/%3E%3Ccircle cx='-4.8' cy='6.5' r='5'/%3E%3Ccircle cx='-7.5' cy='-2.5' r='5'/%3E%3Ccircle cx='0' cy='0' r='2.5' fill='%235b4c42' fill-opacity='0.12'/%3E%3Cpath d='M-2 11 Q-9 18 -14 19'/%3E%3C/g%3E%3Ccircle cx='90' cy='26' r='2' fill='%235b4c42' fill-opacity='0.12'/%3E%3Ccircle cx='24' cy='92' r='2' fill='%235b4c42' fill-opacity='0.12'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 120px 120px;
+  background-attachment: fixed;
+}
+
+/* Blueprint / Architectural Graph paper template (clean, structured, neutral) */
+.bg-template-grid {
+  background-color: color-mix(in srgb, var(--board-tint) 10%, #f5f7fa);
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--board-tint) 36%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--board-tint) 36%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--board-tint) 16%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--board-tint) 16%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 112px 112px, 112px 112px, 28px 28px, 28px 28px;
+  background-attachment: fixed;
+}
+
+/* Dark Slate Desk Mat template (grounded, crisp, masculine studio feel) */
+.bg-template-slate {
+  background-color: color-mix(in srgb, var(--board-tint) 28%, #1d232a);
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(0, 0, 0, 0.16) 100%);
+  background-size: 26px 26px, 100% 100%;
+  background-attachment: fixed;
+}
+
+/* Warm Study Woodgrain Desk template (grounded walnut/oak surface) */
+.bg-template-wood {
+  background-color: color-mix(in srgb, var(--board-tint) 45%, #5c4330);
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 245, 230, 0.04) 0px,
+      rgba(255, 245, 230, 0.04) 2px,
+      transparent 2px,
+      transparent 22px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(25, 14, 6, 0.09) 0px,
+      rgba(25, 14, 6, 0.09) 1px,
+      transparent 1px,
+      transparent 9px
+    ),
+    linear-gradient(180deg, rgba(255, 240, 220, 0.06) 0%, rgba(20, 10, 4, 0.18) 100%);
+  background-attachment: fixed;
+}
+
+/* Thick woody / off-white journal paper surface */
+.paper-card {
+  background-color: var(--color-paper);
+  background-image:
+    radial-gradient(rgba(130, 108, 76, 0.05) 1px, transparent 0),
+    linear-gradient(180deg, rgba(255, 252, 246, 0.78) 0%, rgba(238, 229, 212, 0.55) 100%);
+  background-size: 14px 14px, 100% 100%;
+  border: 2px solid #d2c2aa;
+  box-shadow:
+    0 4px 0 rgba(186, 168, 142, 0.72),
+    0 12px 26px rgba(45, 35, 20, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.paper-card-interactive {
+  transition:
+    box-shadow 200ms ease,
+    border-color 180ms ease;
+}
+
+.paper-card-interactive:hover {
+  border-color: #b79f7d;
+  box-shadow:
+    0 5px 0 rgba(176, 156, 128, 0.8),
+    0 18px 34px rgba(45, 35, 20, 0.17),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Subtle horizontal notebook rules inside paper cards */
+.paper-ruled-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 27px,
+    rgba(182, 166, 143, 0.24) 28px
+  );
+}
+
+/* Subtle washi / masking tape strip matching Excalidraw sketch */
+.paper-tape {
+  background-color: color-mix(in srgb, var(--tape-color, var(--board-tint)) 52%, #ffffff);
+  background-image: radial-gradient(
+    rgba(255, 255, 255, 0.78) 1.5px,
+    transparent 1.5px
+  );
+  background-size: 9px 9px;
+  border: 1px solid rgba(40, 35, 30, 0.12);
+  box-shadow: 0 1px 3px rgba(40, 35, 30, 0.09);
+}
+
+/* Soft paper drawer surface for the collapsible sidebar */
+.paper-sidebar {
+  background-color: #fbf8f2;
+  background-image: radial-gradient(rgba(130, 108, 76, 0.035) 1px, transparent 0);
+  background-size: 16px 16px;
+  border-right: 1.5px solid #ddd1be;
+  box-shadow: 8px 0 28px rgba(45, 35, 20, 0.12);
+}
+
+/* Natural pen strikethrough for abandoned goals */
+.goal-abandoned {
+  color: var(--color-ink-faint);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: rgba(111, 101, 89, 0.75);
+}
+
+/* Gentle subtle paper fade-in */
+@keyframes paperFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-paper-in {
+  animation: paperFadeIn 200ms ease-out both;
+}
+
+/* Smooth focus/expand paper transition for Category -> Month -> Week -> Day */
+@keyframes focusSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-focus-sheet {
+  animation: focusSheetIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Smooth pinboard zoom transitions: Category Board -> Month Board -> Week Board -> Day Board */
+@keyframes boardZoomIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes boardZoomOut {
+  from {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-board-zoom-in {
+  animation: boardZoomIn 290ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-board-zoom-out {
+  animation: boardZoomOut 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
