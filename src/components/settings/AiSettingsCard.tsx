@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Check,
-  KeyRound,
-  Laptop,
   RefreshCw,
-  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { morrowApi } from "../../api/morrow";
@@ -151,13 +148,9 @@ export function AiSettingsCard({ aiView, onUpdated }: AiSettingsCardProps) {
       {/* Local Ollama Setup */}
       {config.mode === "ollama" && (
         <div className="mt-5 space-y-4 rounded-xl border border-paper-edge bg-white/75 p-4">
-          <div className="flex items-center gap-2 text-base text-emerald-800">
-            <Laptop className="h-4 w-4 shrink-0" />
-            <span>
-              Runs locally through Ollama—your personal goals never leave your
-              computer.
-            </span>
-          </div>
+          <p className="text-base text-ink-muted">
+            Runs locally through Ollama—your goals stay on your computer.
+          </p>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -285,9 +278,8 @@ export function AiSettingsCard({ aiView, onUpdated }: AiSettingsCardProps) {
           {/* Windows Credential Manager Key Input */}
           <div>
             <div className="flex items-center justify-between">
-              <label className="flex items-center gap-1.5 text-sm text-ink-muted">
-                <KeyRound className="h-3.5 w-3.5" />
-                <span>API Key (stored in Windows Credential Manager)</span>
+              <label className="block text-sm text-ink-muted">
+                API Key (stored in Windows Credential Manager)
               </label>
               {hasApiKey && (
                 <span className="flex items-center gap-1 text-xs text-emerald-700">
@@ -332,8 +324,8 @@ export function AiSettingsCard({ aiView, onUpdated }: AiSettingsCardProps) {
             )}
           </div>
 
-          {/* Mandatory Explicit Privacy Consent */}
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-base text-ink">
+          {/* Mandatory Privacy Consent */}
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-paper-edge bg-paper-warm/70 p-3.5 text-base text-ink">
             <input
               type="checkbox"
               checked={config.externalConsentGranted}
@@ -344,14 +336,14 @@ export function AiSettingsCard({ aiView, onUpdated }: AiSettingsCardProps) {
               }
               className="mt-1 h-4 w-4 shrink-0 accent-ink"
             />
-            <span>
-              <strong className="inline-flex items-center gap-1">
-                <ShieldCheck className="h-4 w-4 text-amber-800" />
-                Explicit privacy consent:
-              </strong>{" "}
-              I understand that only when I click <em>“Suggest steps”</em>,
-              Morrow will send my current category name and related goal titles
-              to this external provider. Morrow never sends data automatically.
+            <span className="leading-snug">
+              <span className="font-semibold text-ink">
+                Allow sending goal snippets to this provider
+              </span>
+              <span className="mt-0.5 block text-sm text-ink-muted">
+                Only used when writing autocomplete runs with your API key.
+                Nothing is sent while unchecked.
+              </span>
             </span>
           </label>
         </div>
