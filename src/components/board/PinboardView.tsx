@@ -77,6 +77,7 @@ export function PinboardView({
       <header className="z-20 flex shrink-0 items-center justify-between px-5 py-4 sm:px-8">
         <button
           type="button"
+          data-tour="sidebar-toggle"
           onClick={onOpenSidebar}
           aria-label="Expand sidebar"
           title="Open Categories sidebar"
@@ -86,7 +87,10 @@ export function PinboardView({
         </button>
 
         {/* Active Year Switcher — one active year at a time */}
-        <div className="paper-card flex items-center gap-1 rounded-full px-2 py-1">
+        <div
+          data-tour="year-switcher"
+          className="paper-card flex items-center gap-1 rounded-full px-2 py-1"
+        >
           <button
             type="button"
             onClick={() => onChangeYear(activeYear - 1)}
@@ -123,6 +127,7 @@ export function PinboardView({
           )}
           <button
             type="button"
+            data-tour="add-category"
             onClick={onOpenCreateModal}
             className="paper-card flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-lg text-ink transition-transform hover:-translate-y-0.5 active:translate-y-0"
           >
@@ -131,6 +136,7 @@ export function PinboardView({
           </button>
           <button
             type="button"
+            data-tour="settings-btn"
             onClick={onOpenSettings}
             aria-label="Settings and Profile"
             title="Settings & Profile"

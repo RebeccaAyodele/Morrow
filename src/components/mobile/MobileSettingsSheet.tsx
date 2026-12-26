@@ -26,6 +26,7 @@ interface MobileSettingsSheetProps {
   onClose: () => void;
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onUpdateAiView: (next: AiConfigView) => void;
+  onReplayTour: () => void;
   onReloadAll: () => Promise<void>;
 }
 
@@ -62,6 +63,7 @@ export function MobileSettingsSheet({
   onClose,
   onSaveSettings,
   onUpdateAiView,
+  onReplayTour,
   onReloadAll,
 }: MobileSettingsSheetProps) {
   const [openSection, setOpenSection] = useState<SheetSection | null>("sync");
@@ -356,13 +358,22 @@ export function MobileSettingsSheet({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-4 w-full rounded-xl bg-ink py-2.5 text-base font-semibold text-paper"
-        >
-          Done
-        </button>
+        <div className="mt-4 flex gap-2">
+          <button
+            type="button"
+            onClick={onReplayTour}
+            className="rounded-xl border border-paper-edge bg-paper-warm px-4 py-2.5 text-sm font-semibold text-ink"
+          >
+            Replay tour
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 rounded-xl bg-ink py-2.5 text-base font-semibold text-paper"
+          >
+            Done
+          </button>
+        </div>
       </div>
     </div>
   );

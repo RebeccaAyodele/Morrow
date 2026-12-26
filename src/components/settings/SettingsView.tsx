@@ -34,6 +34,7 @@ interface SettingsViewProps {
   onUpdateAiView: (next: AiConfigView) => void;
   onRestoredBackup: () => Promise<void>;
   onOpenWallpaper: () => void;
+  onReplayTour: () => void;
   onBack: () => void;
 }
 
@@ -125,6 +126,7 @@ export function SettingsView({
   onUpdateAiView,
   onRestoredBackup,
   onOpenWallpaper,
+  onReplayTour,
   onBack,
 }: SettingsViewProps) {
   const [openSection, setOpenSection] = useState<SettingsSectionId | null>(null);
@@ -618,7 +620,7 @@ export function SettingsView({
             ),
           })}
 
-          {/* 5. App Updates */}
+          {/* 6. App Updates */}
           {renderGroup({
             id: "updates",
             title: "App Updates",
@@ -627,6 +629,16 @@ export function SettingsView({
             tapeColor: "#fff0b3",
             children: <UpdatesSettingsCard />,
           })}
+
+          <div className="flex justify-center pt-2">
+            <button
+              type="button"
+              onClick={onReplayTour}
+              className="rounded-full border border-paper-edge bg-paper/90 px-4 py-1.5 text-sm text-ink-muted transition-colors hover:border-ink/35 hover:text-ink"
+            >
+              Replay quick walkthrough tour
+            </button>
+          </div>
         </div>
       </main>
     </div>

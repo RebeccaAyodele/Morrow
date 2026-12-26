@@ -45,6 +45,7 @@ interface MobileNotebookShellProps {
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onUpdateAiView: (next: AiConfigView) => void;
   onOpenCreateCategory: () => void;
+  onReplayTour: () => void;
   onRefresh: () => Promise<void>;
   onReloadAll: () => Promise<void>;
 }
@@ -74,6 +75,7 @@ export function MobileNotebookShell({
   onSaveSettings,
   onUpdateAiView,
   onOpenCreateCategory,
+  onReplayTour,
   onRefresh,
   onReloadAll,
 }: MobileNotebookShellProps) {
@@ -1436,6 +1438,7 @@ export function MobileNotebookShell({
 
         <button
           type="button"
+          data-tour="mobile-settings-btn"
           onClick={() => setSettingsOpen(true)}
           aria-label="Open Settings and Local Wi-Fi Sync"
           className="paper-card flex h-9 w-9 items-center justify-center rounded-full text-ink-muted shadow-xs hover:text-ink"
@@ -1460,6 +1463,7 @@ export function MobileNotebookShell({
         <div className="mobile-book-stack flex min-h-0 flex-1">
           <article
             key={`${tab}-${flipCounter}`}
+            data-tour="mobile-page"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -1473,6 +1477,7 @@ export function MobileNotebookShell({
       {/* Bottom 4-Tab Thumb Bar */}
       <nav
         aria-label="Mobile Navigation"
+        data-tour="mobile-bottom-nav"
         className="font-clean z-20 grid shrink-0 grid-cols-4 gap-1 border-t border-paper-edge bg-paper/95 px-2 pt-1.5 pb-[max(0.65rem,env(safe-area-inset-bottom))]"
       >
         {(
@@ -1514,6 +1519,10 @@ export function MobileNotebookShell({
         onClose={() => setSettingsOpen(false)}
         onSaveSettings={onSaveSettings}
         onUpdateAiView={onUpdateAiView}
+        onReplayTour={() => {
+          setSettingsOpen(false);
+          onReplayTour();
+        }}
         onReloadAll={onReloadAll}
       />
     </div>

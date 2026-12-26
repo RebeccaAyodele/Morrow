@@ -12,6 +12,11 @@ import {
   Sidebar,
   type SidebarActiveView,
 } from "./components/navigation/Sidebar";
+import {
+  DESKTOP_TOUR_STEPS,
+  MOBILE_TOUR_STEPS,
+  SpotlightTour,
+} from "./components/onboarding/SpotlightTour";
 import { SettingsView } from "./components/settings/SettingsView";
 import { TodayView } from "./components/today/TodayView";
 import { WeekBoardView } from "./components/week/WeekBoardView";
@@ -61,7 +66,36 @@ function App() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const isMobile = useIsMobileViewport();
+
+  // Auto-open the spotlight onboarding walkthrough once for brand-new users
+  useEffect(() => {
+    if (loading || !settings) return;
+    try {
+      const done = window.localStorage.getItem("morrow_onboarding_done_v1");
+      if (!done) {
+        const timer = window.setTimeout(() => setTourOpen(true), 450);
+        return () => window.clearTimeout(timer);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [loading, settings]);
+
+  const finishTour = () => {
+    setTourOpen(false);
+    try {
+      window.localStorage.setItem("morrow_onboarding_done_v1", "1");
+    } catch {
+      // Ignore storage access errors
+    }
+  };
+
+  const replayTour = () => {
+    if (!isMobile) setScreen({ view: "board" });
+    window.setTimeout(() => setTourOpen(true), 120);
+  };
   const [availableUpdate, setAvailableUpdate] =
     useState<UpdateCheckResult | null>(null);
   const [screen, setScreen] = useState<ActiveScreen>({ view: "board" });
@@ -212,6 +246,7 @@ function App() {
           onSaveSettings={saveSettings}
           onUpdateAiView={setAiView}
           onOpenCreateCategory={handleOpenCreate}
+          onReplayTour={replayTour}
           onRefresh={refresh}
           onReloadAll={reloadAll}
         />
@@ -246,6 +281,7 @@ function App() {
           onUpdateAiView={setAiView}
           onRestoredBackup={reloadAll}
           onOpenWallpaper={() => setWallpaperOpen(true)}
+          onReplayTour={replayTour}
           onBack={() => setScreen({ view: "board" })}
         />
       ) : screen.view === "wrapped" ? (
@@ -360,6 +396,12 @@ function App() {
           onClose={() => setWallpaperOpen(false)}
         />
       )}
+
+      <SpotlightTour
+        open={tourOpen}
+        steps={isMobile ? MOBILE_TOUR_STEPS : DESKTOP_TOUR_STEPS}
+        onFinish={finishTour}
+      />
 
       {/* Quiet opt-in update toast when a newer GitHub release is found */}
       {availableUpdate && (
