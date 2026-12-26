@@ -241,11 +241,10 @@ export function FocusWorkspace({
                       key={shortLabel}
                       type="button"
                       onClick={() => pinMonthCard(m)}
-                      className={`rounded-xl border px-3 py-2 text-lg transition-colors ${
-                        alreadyPinned
-                          ? "border-ink/30 bg-paper-warm font-semibold text-ink"
-                          : "border-paper-edge bg-white/75 text-ink hover:border-ink/40 hover:bg-white"
-                      }`}
+                      className={`rounded-xl border px-3 py-2 text-lg transition-colors ${alreadyPinned
+                        ? "border-ink/30 bg-paper-warm font-semibold text-ink"
+                        : "border-paper-edge bg-white/75 text-ink hover:border-ink/40 hover:bg-white"
+                        }`}
                     >
                       {shortLabel}
                     </button>

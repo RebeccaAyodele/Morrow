@@ -354,11 +354,10 @@ export function TodayView({
                   return (
                     <li
                       key={wg.id}
-                      className={`inline-flex items-center gap-1.5 rounded-full border border-paper-edge/80 bg-paper-warm/70 px-2.5 py-0.5 text-sm ${
-                        wg.status === "completed"
-                          ? "text-ink-muted line-through"
-                          : "text-ink/90"
-                      }`}
+                      className={`inline-flex items-center gap-1.5 rounded-full border border-paper-edge/80 bg-paper-warm/70 px-2.5 py-0.5 text-sm ${wg.status === "completed"
+                        ? "text-ink-muted line-through"
+                        : "text-ink/90"
+                        }`}
                     >
                       {cat && (
                         <span

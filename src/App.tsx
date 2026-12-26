@@ -7,6 +7,7 @@ import { DeleteConfirmModal } from "./components/board/DeleteConfirmModal";
 import { PinboardView } from "./components/board/PinboardView";
 import { WallpaperModal } from "./components/board/WallpaperModal";
 import { FocusWorkspace } from "./components/focus/FocusWorkspace";
+import { MobileNotebookShell } from "./components/mobile/MobileNotebookShell";
 import {
   Sidebar,
   type SidebarActiveView,
@@ -18,6 +19,7 @@ import {
   WrappedView,
   type WrappedInitialPeriod,
 } from "./components/wrapped/WrappedView";
+import { useIsMobileViewport } from "./hooks/useIsMobileViewport";
 import { useMorrowBoard } from "./hooks/useMorrowBoard";
 import type { Category, GoalStatus, UpdateCheckResult } from "./types";
 import {
@@ -59,6 +61,7 @@ function App() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
+  const isMobile = useIsMobileViewport();
   const [availableUpdate, setAvailableUpdate] =
     useState<UpdateCheckResult | null>(null);
   const [screen, setScreen] = useState<ActiveScreen>({ view: "board" });
@@ -197,7 +200,24 @@ function App() {
       className={`min-h-screen w-full bg-template-${template} ${fontClass} text-ink`}
       style={{ "--board-tint": tint } as React.CSSProperties}
     >
-      <Sidebar
+      {isMobile && settings ? (
+        <MobileNotebookShell
+          settings={settings}
+          aiView={aiView}
+          activeYear={activeYear}
+          categories={categories}
+          allYearGoals={allYearGoals}
+          loading={loading}
+          error={error}
+          onSaveSettings={saveSettings}
+          onUpdateAiView={setAiView}
+          onOpenCreateCategory={handleOpenCreate}
+          onRefresh={refresh}
+          onReloadAll={reloadAll}
+        />
+      ) : (
+        <>
+          <Sidebar
         open={sidebarOpen}
         activeYear={activeYear}
         activeView={sidebarActiveView}
@@ -306,6 +326,8 @@ function App() {
           onArchiveCategory={(id) => void archiveCategory(id, true)}
           onRequestDeleteCategory={(cat) => setDeletingCategory(cat)}
         />
+      )}
+        </>
       )}
 
       <CategoryModal

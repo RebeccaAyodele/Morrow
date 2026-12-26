@@ -281,6 +281,136 @@ body,
   animation: boardZoomOut 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* ============================================================================
+   Mobile Pocket Notebook UI (Physical Spine, Peeking Pages, 3D Page Flip)
+   ============================================================================ */
+
+.mobile-notebook-stage {
+  perspective: 1300px;
+}
+
+.mobile-book-stack {
+  position: relative;
+  touch-action: pan-y;
+}
+
+.mobile-book-stack::before,
+.mobile-book-stack::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  border-radius: 4px 18px 18px 4px;
+  border: 1px solid #d6cbb9;
+  pointer-events: none;
+}
+
+.mobile-book-stack::before {
+  right: -5px;
+  left: 14px;
+  background: #f1e9dc;
+  z-index: 1;
+}
+
+.mobile-book-stack::after {
+  right: -9px;
+  left: 20px;
+  top: 11px;
+  bottom: 11px;
+  background: #e8dfd0;
+  z-index: 0;
+}
+
+.mobile-notebook-page {
+  position: relative;
+  z-index: 2;
+  background: var(--color-paper);
+  border: 1.5px solid var(--color-paper-edge);
+  border-radius: 6px 20px 20px 6px;
+  box-shadow:
+    inset 14px 0 18px -12px rgba(44, 38, 34, 0.18),
+    0 12px 28px rgba(44, 38, 34, 0.16);
+  transform-origin: left center;
+}
+
+.mobile-notebook-page::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 9px;
+  width: 1px;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(130, 118, 106, 0.25) 0 6px,
+    transparent 6px 12px
+  );
+  pointer-events: none;
+}
+
+@keyframes mobileFlipNextIn {
+  0% {
+    transform: rotateY(-28deg) translateX(22px);
+    opacity: 0.45;
+  }
+  100% {
+    transform: rotateY(0deg) translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes mobileFlipPrevIn {
+  0% {
+    transform: rotateY(24deg) translateX(-18px);
+    opacity: 0.45;
+  }
+  100% {
+    transform: rotateY(0deg) translateX(0);
+    opacity: 1;
+  }
+}
+
+.animate-page-flip-next {
+  animation: mobileFlipNextIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-page-flip-prev {
+  animation: mobileFlipPrevIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mobile-ruled-body {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 33px,
+    rgba(176, 165, 150, 0.28) 33px 34px
+  );
+}
+
+.mobile-page-curl {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 28px;
+  height: 28px;
+  background: linear-gradient(
+    135deg,
+    transparent 50%,
+    #e8dfd0 50%,
+    #f5eee3 100%
+  );
+  border-top-left-radius: 6px;
+  box-shadow: -2px -2px 6px rgba(44, 38, 34, 0.08);
+  z-index: 5;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
