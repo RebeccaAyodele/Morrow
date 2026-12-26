@@ -245,7 +245,9 @@ function App() {
           error={error}
           onSaveSettings={saveSettings}
           onUpdateAiView={setAiView}
+          onChangeYear={(year) => void handleYearChange(year)}
           onOpenCreateCategory={handleOpenCreate}
+          onQuickAddStarter={(starter) => void addCategory(starter)}
           onReplayTour={replayTour}
           onRefresh={refresh}
           onReloadAll={reloadAll}
@@ -341,6 +343,7 @@ function App() {
           categories={categories}
           yearlyGoalsByCategory={yearlyGoalsByCategory}
           progressByCategory={progressByCategory}
+          cardPositions={settings?.cardPositions ?? {}}
           selectedCategoryId={null}
           loading={loading}
           error={error}
@@ -361,6 +364,25 @@ function App() {
           onMoveCategory={(id, dir) => void moveCategory(id, dir)}
           onArchiveCategory={(id) => void archiveCategory(id, true)}
           onRequestDeleteCategory={(cat) => setDeletingCategory(cat)}
+          onUpdateCardPosition={(catId, pos) => {
+            if (!settings) return;
+            void saveSettings({
+              ...settings,
+              cardPositions: {
+                ...(settings.cardPositions ?? {}),
+                [catId]: pos,
+              },
+            });
+          }}
+          onResetCardPositions={(catIds) => {
+            if (!settings) return;
+            const nextMap = { ...(settings.cardPositions ?? {}) };
+            for (const id of catIds) delete nextMap[id];
+            void saveSettings({
+              ...settings,
+              cardPositions: nextMap,
+            });
+          }}
         />
       )}
         </>

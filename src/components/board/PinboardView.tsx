@@ -1,16 +1,17 @@
+import { useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
   Feather,
+  LayoutGrid,
   Monitor,
   PanelLeft,
   Plus,
   Settings,
 } from "lucide-react";
 import type { CategoryProgress } from "../../hooks/useMorrowBoard";
-import type { Category, Goal, GoalStatus } from "../../types";
+import type { CardPosition, Category, Goal, GoalStatus } from "../../types";
 import { CategoryCard } from "./CategoryCard";
-import { MasonryColumns } from "./MasonryColumns";
 import { PinboardCanvas } from "./PinboardCanvas";
 import { STARTER_CATEGORIES } from "./paperStyles";
 
@@ -21,6 +22,7 @@ interface PinboardViewProps {
   categories: Category[];
   yearlyGoalsByCategory: Record<string, Goal[]>;
   progressByCategory: Record<string, CategoryProgress>;
+  cardPositions: Record<string, CardPosition>;
   selectedCategoryId: string | null;
   loading: boolean;
   error: string | null;
@@ -43,6 +45,22 @@ interface PinboardViewProps {
   onMoveCategory: (id: string, direction: "left" | "right") => void;
   onArchiveCategory: (id: string) => void;
   onRequestDeleteCategory: (category: Category) => void;
+  onUpdateCardPosition: (categoryId: string, pos: CardPosition) => void;
+  onResetCardPositions: (categoryIds: string[]) => void;
+}
+
+const BOARD_WIDTH = 1280;
+const CARD_WIDTH = 380;
+const COL_GAP = 420;
+const ROW_GAP = 400;
+
+function defaultGridPosition(index: number): CardPosition {
+  const col = index % 3;
+  const row = Math.floor(index / 3);
+  return {
+    x: 20 + col * COL_GAP,
+    y: 16 + row * ROW_GAP,
+  };
 }
 
 export function PinboardView({
@@ -52,6 +70,7 @@ export function PinboardView({
   categories,
   yearlyGoalsByCategory,
   progressByCategory,
+  cardPositions,
   selectedCategoryId,
   loading,
   error,
@@ -70,7 +89,140 @@ export function PinboardView({
   onMoveCategory,
   onArchiveCategory,
   onRequestDeleteCategory,
+  onUpdateCardPosition,
+  onResetCardPositions,
 }: PinboardViewProps) {
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [liveDragPos, setLiveDragPos] = useState<CardPosition | null>(null);
+  const [zOrder, setZOrder] = useState<string[]>([]);
+
+  const dragMetaRef = useRef<{
+    id: string;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+    zoom: number;
+    moved: boolean;
+  } | null>(null);
+
+  const hasCustomPositions = useMemo(
+    () => categories.some((c) => Boolean(cardPositions[c.id])),
+    [categories, cardPositions],
+  );
+
+  const getCardPos = (catId: string, index: number): CardPosition => {
+    if (draggingId === catId && liveDragPos) return liveDragPos;
+    return cardPositions[catId] ?? defaultGridPosition(index);
+  };
+
+  // Compute dynamic board height so dragging cards downward always has generous space
+  const boardMinHeight = useMemo(() => {
+    let maxY = 820;
+    categories.forEach((cat, idx) => {
+      const p =
+        draggingId === cat.id && liveDragPos
+          ? liveDragPos
+          : (cardPositions[cat.id] ?? defaultGridPosition(idx));
+      if (p.y + 460 > maxY) maxY = p.y + 460;
+    });
+    return maxY;
+  }, [categories, cardPositions, draggingId, liveDragPos]);
+
+  const handleCardMouseDown = (
+    e: React.MouseEvent<HTMLDivElement>,
+    catId: string,
+    index: number,
+  ) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    // Let normal typing, menu buttons, and goal line clicks work uninterrupted
+    if (
+      target?.closest(
+        "input, textarea, select, [role='menu'], .paper-ruled-lines button, .paper-ruled-lines span",
+      )
+    ) {
+      return;
+    }
+
+    // Read the live PinboardCanvas zoom so 1px cursor movement = 1px visual card movement
+    const stageEl = e.currentTarget.closest<HTMLElement>("[data-pinboard-zoom]");
+    const zoom = Number(stageEl?.getAttribute("data-pinboard-zoom") || "1") || 1;
+    const orig = getCardPos(catId, index);
+
+    dragMetaRef.current = {
+      id: catId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origX: orig.x,
+      origY: orig.y,
+      zoom,
+      moved: false,
+    };
+
+    const onMove = (ev: MouseEvent) => {
+      const meta = dragMetaRef.current;
+      if (!meta) return;
+      const dx = ev.clientX - meta.startClientX;
+      const dy = ev.clientY - meta.startClientY;
+      if (!meta.moved && Math.hypot(dx, dy) < 6) return;
+
+      if (!meta.moved) {
+        meta.moved = true;
+        setDraggingId(meta.id);
+        setZOrder((prev) => [...prev.filter((x) => x !== meta.id), meta.id]);
+      }
+
+      const nextX = Math.max(
+        -220,
+        Math.min(BOARD_WIDTH - CARD_WIDTH + 220, Math.round(meta.origX + dx / meta.zoom)),
+      );
+      const nextY = Math.max(0, Math.round(meta.origY + dy / meta.zoom));
+      setLiveDragPos({ x: nextX, y: nextY });
+    };
+
+    const onUp = (ev: MouseEvent) => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      const meta = dragMetaRef.current;
+      dragMetaRef.current = null;
+      if (!meta) return;
+
+      if (meta.moved) {
+        const dx = ev.clientX - meta.startClientX;
+        const dy = ev.clientY - meta.startClientY;
+        const finalX = Math.max(
+          -220,
+          Math.min(BOARD_WIDTH - CARD_WIDTH + 220, Math.round(meta.origX + dx / meta.zoom)),
+        );
+        const finalY = Math.max(0, Math.round(meta.origY + dy / meta.zoom));
+        setDraggingId(null);
+        setLiveDragPos(null);
+        onUpdateCardPosition(meta.id, { x: finalX, y: finalY });
+
+        // Suppress the trailing click right after dropping a dragged card
+        const suppressClick = (clickEv: MouseEvent) => {
+          clickEv.stopPropagation();
+          clickEv.preventDefault();
+        };
+        window.addEventListener("click", suppressClick, {
+          capture: true,
+          once: true,
+        });
+        window.setTimeout(
+          () => window.removeEventListener("click", suppressClick, { capture: true }),
+          80,
+        );
+      } else {
+        setDraggingId(null);
+        setLiveDragPos(null);
+      }
+    };
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
   return (
     <div className="animate-board-zoom-out flex h-screen flex-col overflow-hidden">
       {/* Calm, minimal top bar matching Excalidraw top-left navbar toggle */}
@@ -112,8 +264,19 @@ export function PinboardView({
           </button>
         </div>
 
-        {/* Quiet New Category, Wallpaper & Settings triggers */}
+        {/* Quiet Tidy, Wallpaper, New Page & Settings triggers */}
         <div className="flex items-center gap-2">
+          {hasCustomPositions && (
+            <button
+              type="button"
+              onClick={() => onResetCardPositions(categories.map((c) => c.id))}
+              title="Arrange cards neatly back into a grid"
+              className="paper-card flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-ink-muted transition-colors hover:text-ink"
+            >
+              <LayoutGrid className="h-4 w-4" />
+              <span className="hidden md:inline">Tidy board</span>
+            </button>
+          )}
           {categories.length > 0 && (
             <button
               type="button"
@@ -188,8 +351,8 @@ export function PinboardView({
               </h1>
               <p className="mt-2 text-lg text-ink-muted">
                 Each paper card on this board is a life category you care about
-                this year. Write your resolutions right on the cards—and click
-                any card to zoom into its months.
+                this year. Write your resolutions right on the cards, drag them
+                anywhere on your board, and click any card to open its months.
               </p>
 
               <button
@@ -222,34 +385,58 @@ export function PinboardView({
             </div>
           </div>
         ) : (
-          /* Clean 3-column Pinterest Masonry — tall papers grow naturally without row gaps */
-          <MasonryColumns
-            items={categories}
-            columns={3}
-            ariaLabel={`${activeYear} categories`}
-            getKey={(category) => category.id}
-            renderItem={(category, idx) => (
-              <CategoryCard
-                category={category}
-                activeYear={activeYear}
-                aiEnabled={aiEnabled}
-                index={idx}
-                totalCount={categories.length}
-                yearlyGoals={yearlyGoalsByCategory[category.id] ?? []}
-                progress={progressByCategory[category.id]}
-                isSelected={selectedCategoryId === category.id}
-                onOpenMonths={onOpenCategory}
-                onAddYearlyGoal={onAddYearlyGoal}
-                onToggleGoalStatus={onToggleGoalStatus}
-                onEditGoal={onEditGoal}
-                onDeleteGoal={onDeleteGoal}
-                onEdit={onEditCategory}
-                onMove={onMoveCategory}
-                onArchive={onArchiveCategory}
-                onRequestDelete={onRequestDeleteCategory}
-              />
-            )}
-          />
+          /* Free-form draggable pinboard surface (defaults to a tidy 3-column layout) */
+          <section
+            aria-label={`${activeYear} categories`}
+            style={{ width: `${BOARD_WIDTH}px`, minHeight: `${boardMinHeight}px` }}
+            className="relative"
+          >
+            {categories.map((category, idx) => {
+              const pos = getCardPos(category.id, idx);
+              const isDragging = draggingId === category.id;
+              const zIdx = isDragging
+                ? 40
+                : 10 + Math.max(0, zOrder.indexOf(category.id));
+
+              return (
+                <div
+                  key={category.id}
+                  data-no-pan="true"
+                  onMouseDown={(e) => handleCardMouseDown(e, category.id, idx)}
+                  style={{
+                    left: `${pos.x}px`,
+                    top: `${pos.y}px`,
+                    zIndex: zIdx,
+                  }}
+                  className={`absolute transition-shadow ${
+                    isDragging
+                      ? "cursor-grabbing drop-shadow-2xl scale-[1.015]"
+                      : "cursor-grab"
+                  }`}
+                >
+                  <CategoryCard
+                    category={category}
+                    activeYear={activeYear}
+                    aiEnabled={aiEnabled}
+                    index={idx}
+                    totalCount={categories.length}
+                    yearlyGoals={yearlyGoalsByCategory[category.id] ?? []}
+                    progress={progressByCategory[category.id]}
+                    isSelected={selectedCategoryId === category.id}
+                    onOpenMonths={onOpenCategory}
+                    onAddYearlyGoal={onAddYearlyGoal}
+                    onToggleGoalStatus={onToggleGoalStatus}
+                    onEditGoal={onEditGoal}
+                    onDeleteGoal={onDeleteGoal}
+                    onEdit={onEditCategory}
+                    onMove={onMoveCategory}
+                    onArchive={onArchiveCategory}
+                    onRequestDelete={onRequestDeleteCategory}
+                  />
+                </div>
+              );
+            })}
+          </section>
         )}
       </PinboardCanvas>
     </div>

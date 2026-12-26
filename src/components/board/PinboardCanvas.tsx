@@ -281,6 +281,7 @@ export function PinboardCanvas({
     >
       {/* Mathematically dead-centered bounded pinboard stage */}
       <div
+        data-pinboard-zoom={zoom}
         style={{
           width: `${STAGE_WIDTH}px`,
           marginLeft: `-${STAGE_WIDTH / 2}px`,

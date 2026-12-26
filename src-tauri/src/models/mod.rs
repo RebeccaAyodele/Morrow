@@ -122,12 +122,21 @@ pub struct CreateCheckInInput {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CardPosition {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub active_year: i32,
     pub display_name: String,
     pub background_template: String,
     pub template_colors: HashMap<String, String>,
     pub font_mode: String,
+    #[serde(default)]
+    pub card_positions: HashMap<String, CardPosition>,
 }
 
 impl Default for AppSettings {
@@ -148,6 +157,7 @@ impl Default for AppSettings {
             background_template: "gingham".to_string(),
             template_colors,
             font_mode: "handwriting".to_string(),
+            card_positions: HashMap::new(),
         }
     }
 }

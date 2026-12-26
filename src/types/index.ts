@@ -112,12 +112,18 @@ export interface CreateCheckInInput {
   note: string;
 }
 
+export interface CardPosition {
+  x: number;
+  y: number;
+}
+
 export interface AppSettings {
   activeYear: number;
   displayName: string;
   backgroundTemplate: BackgroundTemplate | string;
   templateColors: Record<string, string>;
   fontMode: FontMode | string;
+  cardPositions?: Record<string, CardPosition>;
 }
 
 export interface PeriodReflection {
