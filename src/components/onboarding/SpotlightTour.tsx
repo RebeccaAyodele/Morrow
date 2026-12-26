@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 
 export interface TourStep {
@@ -22,16 +22,20 @@ interface Rect {
   height: number;
 }
 
-const PAD = 8;
+const PAD = 6;
+const EDGE_MARGIN = 14;
 
 /**
  * Calm, journal-styled interactive spotlight walkthrough (coachmark tour).
  * Dims the rest of the interface with a translucent overlay while keeping the active
- * UI control brightly illuminated inside a crisp cutout, paired with a warm paper tip card.
+ * UI control brightly illuminated inside a crisp cutout, paired with a warm paper tip card
+ * that always clamps safely inside both small phone screens and desktop windows.
  */
 export function SpotlightTour({ open, steps, onFinish }: SpotlightTourProps) {
   const [stepIdx, setStepIdx] = useState(0);
   const [targetRect, setTargetRect] = useState<Rect | null>(null);
+  const [cardHeight, setCardHeight] = useState(230);
+  const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) setStepIdx(0);
@@ -39,11 +43,19 @@ export function SpotlightTour({ open, steps, onFinish }: SpotlightTourProps) {
 
   const current = steps[stepIdx] ?? null;
 
-  const measureTarget = useCallback(() => {
-    if (!open || !current?.targetSelector) {
+  const measureAll = useCallback(() => {
+    if (!open) return;
+
+    if (cardRef.current) {
+      const ch = cardRef.current.getBoundingClientRect().height;
+      if (ch > 0) setCardHeight(ch);
+    }
+
+    if (!current?.targetSelector) {
       setTargetRect(null);
       return;
     }
+
     const el = document.querySelector<HTMLElement>(current.targetSelector);
     if (!el) {
       setTargetRect(null);
@@ -54,25 +66,29 @@ export function SpotlightTour({ open, steps, onFinish }: SpotlightTourProps) {
       setTargetRect(null);
       return;
     }
-    setTargetRect({
-      top: Math.max(4, r.top - PAD),
-      left: Math.max(4, r.left - PAD),
-      width: Math.min(window.innerWidth - 8, r.width + PAD * 2),
-      height: Math.min(window.innerHeight - 8, r.height + PAD * 2),
-    });
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const top = Math.max(4, r.top - PAD);
+    const left = Math.max(4, r.left - PAD);
+    const width = Math.min(vw - left - 4, r.width + PAD * 2);
+    const height = Math.min(vh - top - 4, r.height + PAD * 2);
+    setTargetRect({ top, left, width, height });
   }, [open, current?.targetSelector]);
 
   useLayoutEffect(() => {
-    measureTarget();
-    const t = window.setTimeout(measureTarget, 120);
-    window.addEventListener("resize", measureTarget);
-    window.addEventListener("scroll", measureTarget, true);
+    measureAll();
+    const t1 = window.setTimeout(measureAll, 80);
+    const t2 = window.setTimeout(measureAll, 240);
+    window.addEventListener("resize", measureAll);
+    window.addEventListener("scroll", measureAll, true);
     return () => {
-      window.clearTimeout(t);
-      window.removeEventListener("resize", measureTarget);
-      window.removeEventListener("scroll", measureTarget, true);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.removeEventListener("resize", measureAll);
+      window.removeEventListener("scroll", measureAll, true);
     };
-  }, [measureTarget]);
+  }, [measureAll, stepIdx]);
 
   useEffect(() => {
     if (!open) return;
@@ -97,36 +113,45 @@ export function SpotlightTour({ open, steps, onFinish }: SpotlightTourProps) {
   const isFirst = stepIdx === 0;
   const isLast = stepIdx === steps.length - 1;
 
-  // Position the warm paper tooltip card cleanly below or above the spotlighted element
+  // Always keep the tooltip card 100% inside the visible viewport on every phone & desktop size
   const computeCardStyle = (): React.CSSProperties => {
-    const cardW = Math.min(340, window.innerWidth - 32);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cardW = Math.min(340, vw - EDGE_MARGIN * 2);
+    const safeH = Math.min(cardHeight, vh - EDGE_MARGIN * 2);
+
     if (!targetRect) {
       return {
-        top: "50%",
-        left: "50%",
-        transform: "translate(-50%, -50%)",
+        top: `${Math.max(EDGE_MARGIN, Math.round((vh - safeH) / 2))}px`,
+        left: `${Math.max(EDGE_MARGIN, Math.round((vw - cardW) / 2))}px`,
         width: `${cardW}px`,
       };
     }
 
-    const spaceBelow = window.innerHeight - (targetRect.top + targetRect.height);
-    const spaceAbove = targetRect.top;
-    const estCardH = 220;
+    const spaceBelow = vh - (targetRect.top + targetRect.height) - EDGE_MARGIN;
+    const spaceAbove = targetRect.top - EDGE_MARGIN;
+    const needed = safeH + 16;
 
     let top: number;
-    if (spaceBelow >= estCardH + 16 || spaceBelow >= spaceAbove) {
-      top = Math.min(
-        window.innerHeight - estCardH - 16,
-        targetRect.top + targetRect.height + 14,
-      );
+    if (spaceBelow >= needed) {
+      top = targetRect.top + targetRect.height + 12;
+    } else if (spaceAbove >= needed) {
+      top = targetRect.top - safeH - 12;
     } else {
-      top = Math.max(16, targetRect.top - estCardH - 14);
+      // Target fills most of the screen (e.g. full mobile notebook page): float cleanly centered inside viewport
+      top = Math.round((vh - safeH) / 2);
     }
 
-    const idealLeft = targetRect.left + targetRect.width / 2 - cardW / 2;
+    // Strict final vertical & horizontal clamping so buttons can NEVER be clipped off-screen
+    top = Math.max(EDGE_MARGIN, Math.min(vh - safeH - EDGE_MARGIN, top));
+
+    const idealLeft =
+      vw < 500
+        ? Math.round((vw - cardW) / 2)
+        : Math.round(targetRect.left + targetRect.width / 2 - cardW / 2);
     const left = Math.max(
-      16,
-      Math.min(window.innerWidth - cardW - 16, idealLeft),
+      EDGE_MARGIN,
+      Math.min(vw - cardW - EDGE_MARGIN, idealLeft),
     );
 
     return {
@@ -146,7 +171,6 @@ export function SpotlightTour({ open, steps, onFinish }: SpotlightTourProps) {
       {/* Dimmed backdrop with bright spotlight cutout around the highlighted target */}
       {targetRect ? (
         <>
-          {/* Click-blocker overlay */}
           <div className="fixed inset-0" onClick={(e) => e.stopPropagation()} />
           <div
             aria-hidden="true"
@@ -169,11 +193,12 @@ export function SpotlightTour({ open, steps, onFinish }: SpotlightTourProps) {
 
       {/* Tactile off-white paper tooltip card */}
       <div
+        ref={cardRef}
         style={computeCardStyle()}
-        className="paper-card animate-paper-in font-clean fixed z-[101] rounded-2xl p-5 shadow-2xl transition-all duration-300"
+        className="paper-card animate-paper-in font-clean fixed z-[101] max-h-[calc(100dvh-28px)] overflow-y-auto rounded-2xl p-4 shadow-2xl transition-all duration-300 sm:p-5"
       >
         <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="rounded-full bg-paper-warm border border-paper-edge px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
+          <span className="rounded-full border border-paper-edge bg-paper-warm px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
             Step {stepIdx + 1} of {steps.length}
           </span>
           <button
@@ -250,7 +275,7 @@ export const DESKTOP_TOUR_STEPS: TourStep[] = [
     targetSelector: '[data-tour="add-category"]',
     title: "1. Pin a Yearly Category",
     body: "Click here to create a Category card for a part of your life (like Health, Finance, or Career), then write your yearly resolutions straight onto the paper.",
-    hint: "Click any Category card later to open its 12 monthly pages.",
+    hint: "You can drag cards anywhere on your board, or click a card to open its 12 months.",
   },
   {
     targetSelector: '[data-tour="sidebar-toggle"]',
@@ -275,17 +300,17 @@ export const MOBILE_TOUR_STEPS: TourStep[] = [
     targetSelector: null,
     title: "Welcome to Morrow",
     body: "Your calm, offline pocket notebook. Every goal stays privately on your phone with no accounts or cloud tracking.",
-    hint: "Here is how to navigate in 3 quick steps.",
+    hint: "Here is how to get around in 3 quick steps.",
   },
   {
     targetSelector: '[data-tour="mobile-page"]',
     title: "1. Write & Swipe Like a Notebook",
-    body: "Tap the blank line to write directly on the paper, tap any line to cross it off, and swipe left or right (or tap the curled corner) to turn pages.",
+    body: "Tap the blank line to write directly on the paper, tap any line to cross it off, and swipe left or right (or tap the curled corner) to flip pages.",
   },
   {
     targetSelector: '[data-tour="mobile-bottom-nav"]',
-    title: "2. Switch Horizons With One Thumb",
-    body: "Jump between Today's notepad, This Week's unified pages, your Yearly Category Board, and your monthly Wrapped scrapbook.",
+    title: "2. Today, Week, Year & Wrapped",
+    body: "Tap Year to set your Yearly Categories and drill into Months, Week for your unified weekly goals and days, Today for today's notepad, and Wrapped for progress.",
   },
   {
     targetSelector: '[data-tour="mobile-settings-btn"]',
