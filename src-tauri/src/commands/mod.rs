@@ -1,6 +1,7 @@
 use crate::ai::{self, AiConfig, AiConfigView, AiSuggestRequest, AiSuggestResponse};
 use crate::db::Database;
 use crate::reminders::{self, ReminderSettings};
+use crate::sync::{self, SyncHostManager, SyncHostStatus, SyncPeerResult};
 use crate::updates::{self, UpdateCheckResult, UpdateSettings};
 use crate::wallpaper;
 use tauri::Manager;
@@ -302,4 +303,35 @@ pub async fn check_for_updates(
         _ => updates::DEFAULT_GITHUB_REPO.to_string(),
     };
     updates::check_github_updates(&current_version, &repo).await
+}
+
+// -----------------------------------------------------------------------------
+// Encrypted Local Wi-Fi Sync (Device-to-Device, Zero Cloud)
+// -----------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn sync_get_host_status(host: State<'_, SyncHostManager>) -> SyncHostStatus {
+    host.status()
+}
+
+#[tauri::command]
+pub fn sync_start_host(
+    host: State<'_, SyncHostManager>,
+    passphrase: Option<String>,
+) -> Result<SyncHostStatus, String> {
+    host.start(passphrase)
+}
+
+#[tauri::command]
+pub fn sync_stop_host(host: State<'_, SyncHostManager>) -> SyncHostStatus {
+    host.stop()
+}
+
+#[tauri::command]
+pub async fn sync_with_peer(
+    db: State<'_, Database>,
+    peer_url: String,
+    passphrase: String,
+) -> Result<SyncPeerResult, String> {
+    sync::sync_with_peer(&db, &peer_url, &passphrase).await
 }

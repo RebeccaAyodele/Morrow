@@ -1014,6 +1014,12 @@ impl Database {
     // -------------------------------------------------------------------------
 
     pub fn export_backup_json(&self) -> Result<String, String> {
+        let backup = self.export_backup_struct()?;
+        serde_json::to_string_pretty(&backup)
+            .map_err(|e| format!("Failed to serialize backup JSON: {e}"))
+    }
+
+    pub fn export_backup_struct(&self) -> Result<JournalBackup, String> {
         let settings = self.get_settings()?;
         let conn = self.lock()?;
 
@@ -1080,7 +1086,7 @@ impl Database {
                 .map_err(|e| format!("Failed to decode reflection export: {e}"))?
         };
 
-        let backup = JournalBackup {
+        Ok(JournalBackup {
             backup_version: 1,
             exported_at: Utc::now().to_rfc3339(),
             settings,
@@ -1088,10 +1094,276 @@ impl Database {
             goals,
             check_ins,
             period_reflections,
-        };
+        })
+    }
 
-        serde_json::to_string_pretty(&backup)
-            .map_err(|e| format!("Failed to serialize backup JSON: {e}"))
+    /// Conflict-safe two-way merge for encrypted Local Wi-Fi Sync.
+    /// Keeps records from both devices and uses newest `updated_at` when both edited the same UUID.
+    pub fn merge_sync_bundle(
+        &self,
+        incoming: &JournalBackup,
+    ) -> Result<crate::sync::SyncMergeStats, String> {
+        if incoming.backup_version != 1 {
+            return Err(format!(
+                "Unsupported sync format version: {}",
+                incoming.backup_version
+            ));
+        }
+
+        let mut stats = crate::sync::SyncMergeStats::default();
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| format!("Failed to start sync merge transaction: {e}"))?;
+
+        // 1. Merge Categories (newest updated_at wins)
+        for cat in &incoming.categories {
+            let existing_updated: Option<String> = tx
+                .query_row(
+                    "SELECT updated_at FROM categories WHERE id = ?1",
+                    params![&cat.id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| format!("Failed to check category during sync: {e}"))?;
+
+            match existing_updated {
+                None => {
+                    tx.execute(
+                        "INSERT INTO categories (id, year, name, description, sort_order, paper_style, archived_at, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                        params![
+                            &cat.id,
+                            cat.year,
+                            &cat.name,
+                            &cat.description,
+                            cat.sort_order,
+                            &cat.paper_style,
+                            &cat.archived_at,
+                            &cat.created_at,
+                            &cat.updated_at
+                        ],
+                    )
+                    .map_err(|e| format!("Failed to insert synced category: {e}"))?;
+                    stats.categories_added += 1;
+                }
+                Some(existing_ts) if cat.updated_at > existing_ts => {
+                    tx.execute(
+                        "UPDATE categories
+                         SET year = ?1, name = ?2, description = ?3, sort_order = ?4,
+                             paper_style = ?5, archived_at = ?6, updated_at = ?7
+                         WHERE id = ?8",
+                        params![
+                            cat.year,
+                            &cat.name,
+                            &cat.description,
+                            cat.sort_order,
+                            &cat.paper_style,
+                            &cat.archived_at,
+                            &cat.updated_at,
+                            &cat.id
+                        ],
+                    )
+                    .map_err(|e| format!("Failed to update synced category: {e}"))?;
+                    stats.categories_updated += 1;
+                }
+                _ => {}
+            }
+        }
+
+        // 2. Merge Goals in strict topological hierarchy order (yearly -> monthly -> weekly -> daily)
+        for level in ["yearly", "monthly", "weekly", "daily"] {
+            let ordered_goals = incoming
+                .goals
+                .iter()
+                .filter(|g| g.level == level && g.parent_id.is_none())
+                .chain(
+                    incoming
+                        .goals
+                        .iter()
+                        .filter(|g| g.level == level && g.parent_id.is_some()),
+                );
+
+            for goal in ordered_goals {
+                // Verify optional FKs exist so foreign_keys = ON never fails
+                let safe_cat_id = match &goal.category_id {
+                    Some(cid) => {
+                        let exists: bool = tx
+                            .query_row(
+                                "SELECT EXISTS(SELECT 1 FROM categories WHERE id = ?1)",
+                                params![cid],
+                                |row| row.get(0),
+                            )
+                            .unwrap_or(false);
+                        if exists { Some(cid.clone()) } else { None }
+                    }
+                    None => None,
+                };
+                let safe_parent_id = match &goal.parent_id {
+                    Some(pid) => {
+                        let exists: bool = tx
+                            .query_row(
+                                "SELECT EXISTS(SELECT 1 FROM goals WHERE id = ?1)",
+                                params![pid],
+                                |row| row.get(0),
+                            )
+                            .unwrap_or(false);
+                        if exists { Some(pid.clone()) } else { None }
+                    }
+                    None => None,
+                };
+
+                let existing_updated: Option<String> = tx
+                    .query_row(
+                        "SELECT updated_at FROM goals WHERE id = ?1",
+                        params![&goal.id],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(|e| format!("Failed to check goal during sync: {e}"))?;
+
+                match existing_updated {
+                    None => {
+                        tx.execute(
+                            "INSERT INTO goals (
+                                id, category_id, parent_id, level, title, notes, status,
+                                target_year, target_month, target_week, target_date,
+                                sort_order, completed_at, abandoned_at, created_at, updated_at
+                             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                            params![
+                                &goal.id,
+                                &safe_cat_id,
+                                &safe_parent_id,
+                                &goal.level,
+                                &goal.title,
+                                &goal.notes,
+                                &goal.status,
+                                goal.target_year,
+                                goal.target_month,
+                                goal.target_week,
+                                &goal.target_date,
+                                goal.sort_order,
+                                &goal.completed_at,
+                                &goal.abandoned_at,
+                                &goal.created_at,
+                                &goal.updated_at
+                            ],
+                        )
+                        .map_err(|e| format!("Failed to insert synced goal: {e}"))?;
+                        stats.goals_added += 1;
+                    }
+                    Some(existing_ts) if goal.updated_at > existing_ts => {
+                        tx.execute(
+                            "UPDATE goals
+                             SET category_id = ?1, parent_id = ?2, level = ?3, title = ?4, notes = ?5,
+                                 status = ?6, target_year = ?7, target_month = ?8, target_week = ?9,
+                                 target_date = ?10, sort_order = ?11, completed_at = ?12,
+                                 abandoned_at = ?13, updated_at = ?14
+                             WHERE id = ?15",
+                            params![
+                                &safe_cat_id,
+                                &safe_parent_id,
+                                &goal.level,
+                                &goal.title,
+                                &goal.notes,
+                                &goal.status,
+                                goal.target_year,
+                                goal.target_month,
+                                goal.target_week,
+                                &goal.target_date,
+                                goal.sort_order,
+                                &goal.completed_at,
+                                &goal.abandoned_at,
+                                &goal.updated_at,
+                                &goal.id
+                            ],
+                        )
+                        .map_err(|e| format!("Failed to update synced goal: {e}"))?;
+                        stats.goals_updated += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // 3. Merge Check-ins (insert if new and parent goal exists)
+        for ci in &incoming.check_ins {
+            let goal_exists: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM goals WHERE id = ?1)",
+                    params![&ci.goal_id],
+                    |row| row.get(0),
+                )
+                .unwrap_or(false);
+            if !goal_exists {
+                continue;
+            }
+            tx.execute(
+                "INSERT OR IGNORE INTO check_ins (id, goal_id, mood_status, note, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![&ci.id, &ci.goal_id, &ci.mood_status, &ci.note, &ci.created_at],
+            )
+            .map_err(|e| format!("Failed to merge synced check-in: {e}"))?;
+        }
+
+        // 4. Merge Period Reflections (by period slot or UUID, newest updated_at wins)
+        for refl in &incoming.period_reflections {
+            let existing: Option<(String, String)> = match refl.week {
+                Some(w) => tx
+                    .query_row(
+                        "SELECT id, updated_at FROM period_reflections WHERE year = ?1 AND month = ?2 AND week = ?3 LIMIT 1",
+                        params![refl.year, refl.month, w],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(|e| format!("Failed to check reflection during sync: {e}"))?,
+                None => tx
+                    .query_row(
+                        "SELECT id, updated_at FROM period_reflections WHERE year = ?1 AND month = ?2 AND week IS NULL LIMIT 1",
+                        params![refl.year, refl.month],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(|e| format!("Failed to check reflection during sync: {e}"))?,
+            };
+
+            match existing {
+                None => {
+                    tx.execute(
+                        "INSERT INTO period_reflections (id, year, month, week, mood_status, note, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                        params![
+                            &refl.id,
+                            refl.year,
+                            refl.month,
+                            refl.week,
+                            &refl.mood_status,
+                            &refl.note,
+                            &refl.created_at,
+                            &refl.updated_at
+                        ],
+                    )
+                    .map_err(|e| format!("Failed to insert synced reflection: {e}"))?;
+                    stats.reflections_merged += 1;
+                }
+                Some((existing_id, existing_ts)) if refl.updated_at > existing_ts => {
+                    tx.execute(
+                        "UPDATE period_reflections
+                         SET mood_status = ?1, note = ?2, updated_at = ?3
+                         WHERE id = ?4",
+                        params![&refl.mood_status, &refl.note, &refl.updated_at, &existing_id],
+                    )
+                    .map_err(|e| format!("Failed to update synced reflection: {e}"))?;
+                    stats.reflections_merged += 1;
+                }
+                _ => {}
+            }
+        }
+
+        tx.commit()
+            .map_err(|e| format!("Failed to commit sync merge transaction: {e}"))?;
+
+        Ok(stats)
     }
 
     pub fn import_backup_json(&self, raw_json: &str) -> Result<DbStatus, String> {

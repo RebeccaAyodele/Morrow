@@ -3,10 +3,12 @@ pub mod commands;
 pub mod db;
 pub mod models;
 pub mod reminders;
+pub mod sync;
 pub mod updates;
 pub mod wallpaper;
 
 use db::Database;
+use sync::SyncHostManager;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -20,8 +22,9 @@ pub fn run() {
                 .app_data_dir()
                 .map_err(|e| format!("Could not resolve app data directory: {e}"))?;
             let db_path = app_data_dir.join("morrow.db");
-            let database = Database::open(db_path)?;
+            let database = Database::open(db_path.clone())?;
             app.manage(database);
+            app.manage(SyncHostManager::new(db_path));
             reminders::spawn_reminder_loop(app.handle().clone());
             Ok(())
         })
@@ -62,6 +65,10 @@ pub fn run() {
             commands::get_update_settings,
             commands::update_update_settings,
             commands::check_for_updates,
+            commands::sync_get_host_status,
+            commands::sync_start_host,
+            commands::sync_stop_host,
+            commands::sync_with_peer,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -59,29 +59,31 @@ pub struct AiSuggestResponse {
 }
 
 // -----------------------------------------------------------------------------
-// Windows Credential Manager API Key Helpers (never stored in SQLite)
+// Secure Local API Key Helpers (never stored in SQLite or JSON backups)
 // -----------------------------------------------------------------------------
 
 fn key_account(provider: &str) -> String {
     format!("ai_api_key_{}", provider.trim().to_lowercase())
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn set_provider_api_key(provider: &str, api_key: &str) -> Result<(), String> {
     let trimmed = api_key.trim();
     if trimmed.is_empty() {
         return Err("API key cannot be empty".to_string());
     }
     let entry = keyring::Entry::new(KEYRING_SERVICE, &key_account(provider))
-        .map_err(|e| format!("Could not access Windows Credential Manager: {e}"))?;
+        .map_err(|e| format!("Could not access OS credential store: {e}"))?;
     entry
         .set_password(trimmed)
         .map_err(|e| format!("Could not store API key securely: {e}"))?;
     Ok(())
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn clear_provider_api_key(provider: &str) -> Result<(), String> {
     let entry = keyring::Entry::new(KEYRING_SERVICE, &key_account(provider))
-        .map_err(|e| format!("Could not access Windows Credential Manager: {e}"))?;
+        .map_err(|e| format!("Could not access OS credential store: {e}"))?;
     match entry.delete_credential() {
         Ok(()) => Ok(()),
         Err(keyring::Error::NoEntry) => Ok(()),
@@ -89,6 +91,7 @@ pub fn clear_provider_api_key(provider: &str) -> Result<(), String> {
     }
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn has_provider_api_key(provider: &str) -> bool {
     let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, &key_account(provider)) else {
         return false;
@@ -96,11 +99,63 @@ pub fn has_provider_api_key(provider: &str) -> bool {
     matches!(entry.get_password(), Ok(v) if !v.trim().is_empty())
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn get_provider_api_key(provider: &str) -> Result<String, String> {
     let entry = keyring::Entry::new(KEYRING_SERVICE, &key_account(provider))
-        .map_err(|e| format!("Could not access Windows Credential Manager: {e}"))?;
+        .map_err(|e| format!("Could not access OS credential store: {e}"))?;
     let secret = entry
         .get_password()
+        .map_err(|_| "No API key saved for this provider yet. Add your key in Settings.".to_string())?;
+    let trimmed = secret.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Saved API key is empty. Please re-enter it in Settings.".to_string());
+    }
+    Ok(trimmed)
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn mobile_key_path(provider: &str) -> Result<std::path::PathBuf, String> {
+    let base = std::env::temp_dir()
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("morrow_keys");
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("Could not prepare private key folder: {e}"))?;
+    Ok(dir.join(format!("{}.key", key_account(provider))))
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn set_provider_api_key(provider: &str, api_key: &str) -> Result<(), String> {
+    let trimmed = api_key.trim();
+    if trimmed.is_empty() {
+        return Err("API key cannot be empty".to_string());
+    }
+    let path = mobile_key_path(provider)?;
+    std::fs::write(&path, trimmed.as_bytes())
+        .map_err(|e| format!("Could not store API key: {e}"))
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn clear_provider_api_key(provider: &str) -> Result<(), String> {
+    if let Ok(path) = mobile_key_path(provider) {
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn has_provider_api_key(provider: &str) -> bool {
+    mobile_key_path(provider)
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .is_some_and(|s| !s.trim().is_empty())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn get_provider_api_key(provider: &str) -> Result<String, String> {
+    let path = mobile_key_path(provider)?;
+    let secret = std::fs::read_to_string(path)
         .map_err(|_| "No API key saved for this provider yet. Add your key in Settings.".to_string())?;
     let trimmed = secret.trim().to_string();
     if trimmed.is_empty() {
