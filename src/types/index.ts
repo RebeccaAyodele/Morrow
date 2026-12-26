@@ -208,3 +208,25 @@ export interface DbStatus {
   categoryCount: number;
   goalCount: number;
 }
+
+export interface SyncMergeStats {
+  categoriesAdded: number;
+  categoriesUpdated: number;
+  goalsAdded: number;
+  goalsUpdated: number;
+  reflectionsMerged: number;
+}
+
+export interface SyncHostStatus {
+  running: boolean;
+  url: string | null;
+  pairingCode: string | null;
+  syncCount: number;
+  lastSyncAt: string | null;
+}
+
+export interface SyncPeerResult {
+  peerUrl: string;
+  stats: SyncMergeStats;
+  syncedAt: string;
+}

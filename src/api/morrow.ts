@@ -18,6 +18,8 @@ import type {
   ReminderSettings,
   RescheduleGoalInput,
   SavePeriodReflectionInput,
+  SyncHostStatus,
+  SyncPeerResult,
   UpdateCategoryInput,
   UpdateCheckResult,
   UpdateGoalInput,
@@ -161,4 +163,17 @@ export const morrowApi = {
     invoke<UpdateCheckResult>("check_for_updates", {
       repoOverride: repoOverride ?? null,
     }),
+
+  // Encrypted Local Wi-Fi Sync (Device-to-Device, Zero Cloud)
+  syncGetHostStatus: () => invoke<SyncHostStatus>("sync_get_host_status"),
+
+  syncStartHost: (passphrase?: string) =>
+    invoke<SyncHostStatus>("sync_start_host", {
+      passphrase: passphrase?.trim() ? passphrase.trim() : null,
+    }),
+
+  syncStopHost: () => invoke<SyncHostStatus>("sync_stop_host"),
+
+  syncWithPeer: (peerUrl: string, passphrase: string) =>
+    invoke<SyncPeerResult>("sync_with_peer", { peerUrl, passphrase }),
 };

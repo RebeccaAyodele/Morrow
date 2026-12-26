@@ -13,6 +13,7 @@ import {
   Type,
   Upload,
   User,
+  Wifi,
 } from "lucide-react";
 import { morrowApi } from "../../api/morrow";
 import type {
@@ -22,6 +23,7 @@ import type {
   FontMode,
 } from "../../types";
 import { AiSettingsCard } from "./AiSettingsCard";
+import { LocalSyncCard } from "./LocalSyncCard";
 import { RemindersSettingsCard } from "./RemindersSettingsCard";
 import { UpdatesSettingsCard } from "./UpdatesSettingsCard";
 
@@ -38,6 +40,7 @@ interface SettingsViewProps {
 type SettingsSectionId =
   | "design"
   | "profile"
+  | "sync"
   | "reminders"
   | "ai"
   | "updates";
@@ -583,7 +586,17 @@ export function SettingsView({
             ),
           })}
 
-          {/* 3. Gentle Reminders */}
+          {/* 3. Encrypted Local Wi-Fi Sync */}
+          {renderGroup({
+            id: "sync",
+            title: "Local Wi-Fi Sync",
+            subtitle: "Encrypted phone & laptop sync on your Wi-Fi · Zero cloud",
+            icon: <Wifi className="h-5 w-5" />,
+            tapeColor: "#a5d8ff",
+            children: <LocalSyncCard onSynced={onRestoredBackup} />,
+          })}
+
+          {/* 4. Gentle Reminders */}
           {renderGroup({
             id: "reminders",
             title: "Gentle Reminders",
