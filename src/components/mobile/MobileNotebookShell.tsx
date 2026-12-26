@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
+  ChevronLeft,
   ChevronRight,
   LayoutGrid,
   Plus,
@@ -28,7 +29,7 @@ import {
   toIsoDate,
   weekOfMonthFromDay,
 } from "../../utils/calendar";
-import { resolveTapeColor } from "../board/paperStyles";
+import { resolveTapeColor, STARTER_CATEGORIES } from "../board/paperStyles";
 import { PaperBlankLine, PaperGoalLine } from "../goals/PaperGoalLine";
 import { MobileSettingsSheet } from "./MobileSettingsSheet";
 
@@ -44,7 +45,13 @@ interface MobileNotebookShellProps {
   error: string | null;
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onUpdateAiView: (next: AiConfigView) => void;
+  onChangeYear: (year: number) => void;
   onOpenCreateCategory: () => void;
+  onQuickAddStarter: (starter: {
+    name: string;
+    description: string;
+    paperStyle: string;
+  }) => void;
   onReplayTour: () => void;
   onRefresh: () => Promise<void>;
   onReloadAll: () => Promise<void>;
@@ -74,7 +81,9 @@ export function MobileNotebookShell({
   error,
   onSaveSettings,
   onUpdateAiView,
+  onChangeYear,
   onOpenCreateCategory,
+  onQuickAddStarter,
   onReplayTour,
   onRefresh,
   onReloadAll,
@@ -124,7 +133,13 @@ export function MobileNotebookShell({
   const [reflectionNote, setReflectionNote] = useState<string>("");
 
   const swipeStartX = useRef<number | null>(null);
-  const wasDraggingRef = useRef<boolean>(false);
+  const touchSwipeRef = useRef<{
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+  } | null>(null);
+  const [dragOffsetX, setDragOffsetX] = useState(0);
 
   const aiEnabled = Boolean(aiView && aiView.config.mode !== "off");
 
@@ -406,30 +421,68 @@ export function MobileNotebookShell({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Pointer swipe on notebook page
+  // Native Android/iOS touch swipe handling (reliable even inside scrollable ruled lists)
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea, select, button")) return;
+    const t = e.touches[0];
+    touchSwipeRef.current = {
+      startX: t.clientX,
+      startY: t.clientY,
+      lastX: t.clientX,
+      lastY: t.clientY,
+    };
+  };
+
+  const onTouchMove = (e: React.TouchEvent) => {
+    const sw = touchSwipeRef.current;
+    if (!sw || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    sw.lastX = t.clientX;
+    sw.lastY = t.clientY;
+    const dx = sw.lastX - sw.startX;
+    const dy = sw.lastY - sw.startY;
+    if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      setDragOffsetX(Math.max(-64, Math.min(64, dx * 0.45)));
+    }
+  };
+
+  const finishTouchSwipe = () => {
+    const sw = touchSwipeRef.current;
+    touchSwipeRef.current = null;
+    setDragOffsetX(0);
+    if (!sw) return;
+    const dx = sw.lastX - sw.startX;
+    const dy = sw.lastY - sw.startY;
+    if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.05) {
+      stepPage(dx < 0 ? 1 : -1);
+    }
+  };
+
+  // Mouse drag fallback for testing mobile view on desktop
   const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "touch") return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("input, textarea, button, select")) return;
     swipeStartX.current = e.clientX;
-    wasDraggingRef.current = false;
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (swipeStartX.current === null) return;
-    if (Math.abs(e.clientX - swipeStartX.current) > 12) {
-      wasDraggingRef.current = true;
+    if (e.pointerType === "touch" || swipeStartX.current === null) return;
+    const dx = e.clientX - swipeStartX.current;
+    if (Math.abs(dx) > 12) {
+      setDragOffsetX(Math.max(-64, Math.min(64, dx * 0.45)));
     }
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
-    if (swipeStartX.current === null) return;
+    if (e.pointerType === "touch" || swipeStartX.current === null) return;
     const dx = e.clientX - swipeStartX.current;
     swipeStartX.current = null;
+    setDragOffsetX(0);
     if (dx < -45) stepPage(1);
     else if (dx > 45) stepPage(-1);
-    window.setTimeout(() => {
-      wasDraggingRef.current = false;
-    }, 50);
   };
 
   const yesterdayIso = shiftIsoDate(realTodayIso, -1);
@@ -786,21 +839,33 @@ export function MobileNotebookShell({
     if (tab === "board") {
       if (!activeCategory) {
         return (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-2 text-center">
             <h1 className="font-cursive text-4xl font-bold text-ink">
-              Your {activeYear} Notebook
+              Your {activeYear} Goals
             </h1>
             <p className="max-w-xs text-base text-ink-muted">
-              Create your first category page (like Health, Career, or Finance)
-              to start writing your yearly resolutions.
+              Pick a category page to write your {activeYear} resolutions, then
+              open its Months and Weeks from there.
             </p>
+            <div className="mt-1 flex flex-wrap justify-center gap-1.5">
+              {STARTER_CATEGORIES.map((s) => (
+                <button
+                  key={s.name}
+                  type="button"
+                  onClick={() => onQuickAddStarter(s)}
+                  className="rounded-full border border-paper-edge bg-paper-warm px-3 py-1 text-sm text-ink hover:bg-white"
+                >
+                  + {s.name}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={onOpenCreateCategory}
               className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-ink px-4 py-2 text-base text-paper"
             >
               <Plus className="h-4 w-4" />
-              <span>Add first category</span>
+              <span>Custom category</span>
             </button>
           </div>
         );
@@ -1423,18 +1488,43 @@ export function MobileNotebookShell({
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden pt-[env(safe-area-inset-top)]">
       {/* Top floating pill + Settings button */}
       <header className="z-10 flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-1.5">
-        <button
-          type="button"
-          onClick={() => {
-            if (tab === "board" && boardMonthView) {
-              setBoardMonthView(false);
-              triggerFlip("prev");
-            }
-          }}
-          className="paper-card inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-base text-ink shadow-xs"
-        >
-          <span>{topPillLabel}</span>
-        </button>
+        {tab === "board" && !boardMonthView ? (
+          <div className="paper-card inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-base text-ink shadow-xs">
+            <button
+              type="button"
+              onClick={() => onChangeYear(activeYear - 1)}
+              aria-label="Previous year"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-ink-muted hover:bg-paper-warm hover:text-ink"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="font-cursive px-1.5 text-2xl leading-none font-bold text-ink">
+              {activeYear}
+            </span>
+            <button
+              type="button"
+              onClick={() => onChangeYear(activeYear + 1)}
+              aria-label="Next year"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-ink-muted hover:bg-paper-warm hover:text-ink"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <span className="pr-2 text-xs text-ink-muted">· Yearly</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              if (tab === "board" && boardMonthView) {
+                setBoardMonthView(false);
+                triggerFlip("prev");
+              }
+            }}
+            className="paper-card inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-base text-ink shadow-xs"
+          >
+            <span>{topPillLabel}</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -1464,6 +1554,15 @@ export function MobileNotebookShell({
           <article
             key={`${tab}-${flipCounter}`}
             data-tour="mobile-page"
+            style={
+              dragOffsetX !== 0
+                ? { transform: `translateX(${dragOffsetX}px)` }
+                : undefined
+            }
+            onTouchStart={onTouchStart}
+            onTouchMove={onTouchMove}
+            onTouchEnd={finishTouchSwipe}
+            onTouchCancel={finishTouchSwipe}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -1484,7 +1583,7 @@ export function MobileNotebookShell({
           [
             { id: "today", label: "Today", icon: Sun },
             { id: "week", label: "Week", icon: CalendarDays },
-            { id: "board", label: "Board", icon: LayoutGrid },
+            { id: "board", label: "Year", icon: LayoutGrid },
             { id: "wrapped", label: "Wrapped", icon: BookOpen },
           ] as const
         ).map(({ id, label, icon: Icon }) => {
