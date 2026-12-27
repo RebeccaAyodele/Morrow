@@ -115,9 +115,10 @@ export function AiSettingsCard({ aiView, onUpdated }: AiSettingsCardProps) {
   return (
     <div className="space-y-4">
       <p className="text-base text-ink-muted">
-        Completely optional. When turned on, pause while writing on any paper
-        card (or click the quiet quill icon) to see inline ghost-text
-        predictions—press <strong>Tab</strong> to accept, just like an editor.
+        Completely optional. When turned on, clicking onto a blank paper line
+        shows a grey recommendation based on your goals. Press{" "}
+        <strong>Tab</strong> to accept it, click <strong>›</strong> for another
+        idea, or just start typing your own.
       </p>
 
       {/* Mode Picker */}
@@ -341,8 +342,8 @@ export function AiSettingsCard({ aiView, onUpdated }: AiSettingsCardProps) {
                 Allow sending goal snippets to this provider
               </span>
               <span className="mt-0.5 block text-sm text-ink-muted">
-                Only used when writing autocomplete runs with your API key.
-                Nothing is sent while unchecked.
+                Only used when generating goal recommendations with your API
+                key. Nothing is sent while unchecked.
               </span>
             </span>
           </label>

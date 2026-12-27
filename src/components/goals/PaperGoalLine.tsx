@@ -537,10 +537,11 @@ interface PaperBlankLineProps {
 }
 
 /**
- * Direct-on-paper writing line with optional VS Code-style ghost-text Tab autocomplete.
+ * Direct-on-paper writing line with optional inline grey AI recommendations.
  * - When AI is Off in Settings: pure offline paper line with zero clutter.
- * - When AI is On: pause briefly while writing (or click the quiet quill icon) to see
- *   translucent inline ghost text, press Tab to accept, or Alt+] to cycle suggestions.
+ * - When AI is On: clicking onto the blank paper line automatically shows the first
+ *   recommendation in soft grey text. Press Tab to accept, Alt+] (or ›) to see another
+ *   idea, or simply start typing your own goal and the grey text steps out of the way.
  */
 export function PaperBlankLine({
   placeholder,
@@ -549,46 +550,37 @@ export function PaperBlankLine({
 }: PaperBlankLineProps) {
   const [value, setValue] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [suggestionIdx, setSuggestionIdx] = useState(0);
-  const [predicting, setPredicting] = useState(false);
+  const [recommendations, setRecommendations] = useState<string[]>([]);
+  const [recIdx, setRecIdx] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const [loadingRec, setLoadingRec] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [predictError, setPredictError] = useState<string | null>(null);
+  const [recError, setRecError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const requestIdRef = useRef(0);
+  const fetchedSignatureRef = useRef<string | null>(null);
 
   const aiEnabled = Boolean(autocomplete?.enabled);
+  const contextSignature = autocomplete
+    ? `${autocomplete.categoryName}|${autocomplete.targetLevel}|${autocomplete.periodLabel}|${autocomplete.existingItems.length}`
+    : "";
 
-  // Pick the active suggestion that matches what the user has typed so far
-  const activeSuggestion = (() => {
-    if (!aiEnabled || suggestions.length === 0) return null;
-    const typed = value;
-    if (!typed.trim()) {
-      return suggestions[suggestionIdx % suggestions.length] ?? null;
-    }
-    const lower = typed.toLowerCase();
-    const matching = suggestions.filter(
-      (s) => s.toLowerCase().startsWith(lower) && s.length > typed.length,
-    );
-    if (matching.length === 0) return null;
-    return matching[suggestionIdx % matching.length] ?? null;
-  })();
+  // Show the current recommendation in soft grey ONLY when the paper line is empty
+  const activeRecommendation =
+    aiEnabled && !dismissed && value === "" && recommendations.length > 0
+      ? (recommendations[recIdx % recommendations.length] ?? null)
+      : null;
 
-  const ghostRemainder = (() => {
-    if (!activeSuggestion) return null;
-    if (!value) return activeSuggestion;
-    if (activeSuggestion.toLowerCase().startsWith(value.toLowerCase())) {
-      return activeSuggestion.slice(value.length);
-    }
-    return null;
-  })();
-
-  const fetchPredictions = async (prefix: string) => {
+  const fetchRecommendations = async (force = false) => {
     if (!autocomplete?.enabled) return;
+    if (!force && fetchedSignatureRef.current === contextSignature && recommendations.length > 0) {
+      return;
+    }
     const reqId = ++requestIdRef.current;
-    setPredicting(true);
-    setPredictError(null);
+    setLoadingRec(true);
+    setRecError(null);
+    setDismissed(false);
     try {
       const res = await morrowApi.suggestGoals({
         categoryName: autocomplete.categoryName,
@@ -597,42 +589,53 @@ export function PaperBlankLine({
         periodLabel: autocomplete.periodLabel,
         parentContext: autocomplete.parentContext,
         existingItems: autocomplete.existingItems,
-        draftPrefix: prefix.trim() ? prefix.trim() : null,
+        draftPrefix: null,
       });
       if (requestIdRef.current !== reqId) return;
-      setSuggestions(res.suggestions);
-      setSuggestionIdx(0);
+      const existingLower = new Set(
+        autocomplete.existingItems.map((item) => item.trim().toLowerCase()),
+      );
+      const fresh = res.suggestions.filter(
+        (s) => s.trim() && !existingLower.has(s.trim().toLowerCase()),
+      );
+      fetchedSignatureRef.current = contextSignature;
+      setRecommendations(fresh);
+      setRecIdx(0);
     } catch (err) {
       if (requestIdRef.current !== reqId) return;
-      setPredictError(String(err));
+      setRecError(String(err));
     } finally {
-      if (requestIdRef.current === reqId) setPredicting(false);
+      if (requestIdRef.current === reqId) setLoadingRec(false);
     }
   };
 
-  // VS Code-style debounced prediction while writing (triggers after a calm 650ms pause)
+  // Automatically show the first grey recommendation when focusing onto a blank paper line
   useEffect(() => {
-    if (!aiEnabled || !focused) return;
-    const trimmed = value.trim();
-    // Only auto-trigger while typing at least 3 chars, if no current suggestion already matches
-    if (trimmed.length < 3 || activeSuggestion) return;
+    if (!aiEnabled || !focused || value !== "" || dismissed) return;
+    if (recommendations.length > 0 && fetchedSignatureRef.current === contextSignature) {
+      return;
+    }
 
     const timer = window.setTimeout(() => {
-      void fetchPredictions(value);
-    }, 650);
+      void fetchRecommendations(false);
+    }, 280);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, aiEnabled, focused]);
+  }, [aiEnabled, focused, value, dismissed, contextSignature]);
 
   const commit = async (keepFocus: boolean) => {
     const trimmed = value.trim();
     if (!trimmed || submitting) return;
     setSubmitting(true);
-    setSuggestions([]);
-    setPredictError(null);
+    setRecError(null);
     try {
       await onAdd(trimmed);
       setValue("");
+      // Drop the just-added item from queued recommendations so the next fresh idea appears cleanly
+      setRecommendations((prev) =>
+        prev.filter((r) => r.trim().toLowerCase() !== trimmed.toLowerCase()),
+      );
+      setRecIdx(0);
       if (keepFocus) {
         window.setTimeout(() => inputRef.current?.focus(), 0);
       }
@@ -641,17 +644,22 @@ export function PaperBlankLine({
     }
   };
 
-  const acceptGhost = () => {
-    if (!activeSuggestion) return;
-    setValue(activeSuggestion);
-    setSuggestions([]);
-    setSuggestionIdx(0);
+  const acceptRecommendation = () => {
+    if (!activeRecommendation) return;
+    setValue(activeRecommendation);
+    setRecommendations((prev) =>
+      prev.filter((r) => r !== activeRecommendation),
+    );
+    setRecIdx(0);
     window.setTimeout(() => inputRef.current?.focus(), 0);
   };
 
-  const cycleGhost = () => {
-    if (suggestions.length <= 1) return;
-    setSuggestionIdx((prev) => (prev + 1) % suggestions.length);
+  const nextRecommendation = () => {
+    if (recommendations.length <= 1) {
+      void fetchRecommendations(true);
+      return;
+    }
+    setRecIdx((prev) => (prev + 1) % recommendations.length);
   };
 
   return (
@@ -668,16 +676,15 @@ export function PaperBlankLine({
           className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink/25 transition-colors group-focus-within/blank:bg-ink/60"
         />
 
-        {/* Input + aligned VS Code-style ghost text layer */}
+        {/* Blank paper line with soft grey inline recommendation */}
         <div className="relative min-w-0 flex-1">
-          {ghostRemainder && (
+          {activeRecommendation && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre text-lg leading-[28px]"
+              className="pointer-events-none absolute inset-0 flex items-center overflow-hidden text-lg leading-[28px]"
             >
-              <span className="invisible">{value}</span>
-              <span className="truncate text-ink-faint/80">
-                {ghostRemainder}
+              <span className="truncate text-ink-faint/85">
+                {activeRecommendation}
               </span>
             </div>
           )}
@@ -690,25 +697,25 @@ export function PaperBlankLine({
             onFocus={() => setFocused(true)}
             onChange={(e) => {
               setValue(e.target.value);
-              setPredictError(null);
+              setRecError(null);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Tab" && activeSuggestion) {
+              if (e.key === "Tab" && activeRecommendation) {
                 e.preventDefault();
                 e.stopPropagation();
-                acceptGhost();
-              } else if (e.altKey && e.key === "]" && suggestions.length > 1) {
+                acceptRecommendation();
+              } else if (e.altKey && e.key === "]" && activeRecommendation) {
                 e.preventDefault();
                 e.stopPropagation();
-                cycleGhost();
+                nextRecommendation();
               } else if (e.key === "Enter") {
                 e.preventDefault();
                 e.stopPropagation();
                 void commit(true);
               } else if (e.key === "Escape") {
                 e.stopPropagation();
-                if (activeSuggestion) {
-                  setSuggestions([]);
+                if (activeRecommendation) {
+                  setDismissed(true);
                 } else {
                   setValue("");
                   inputRef.current?.blur();
@@ -719,59 +726,63 @@ export function PaperBlankLine({
               setFocused(false);
               if (value.trim()) void commit(false);
             }}
-            placeholder={ghostRemainder ? "" : placeholder}
+            placeholder={
+              activeRecommendation
+                ? ""
+                : loadingRec && focused && value === ""
+                  ? "Thinking of a recommendation…"
+                  : placeholder
+            }
             maxLength={180}
             className="relative z-10 w-full bg-transparent text-lg leading-[28px] text-ink placeholder:text-ink-faint/75 placeholder:italic focus:outline-none"
           />
         </div>
 
-        {/* Quiet Tab hint when ghost text is visible */}
-        {activeSuggestion && (
+        {/* Quiet Tab pill when a grey recommendation is shown */}
+        {activeRecommendation && (
           <div className="z-20 flex shrink-0 items-center gap-1">
             <button
               type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                acceptGhost();
+                acceptRecommendation();
               }}
-              title="Accept suggestion (Tab)"
+              title="Accept recommendation (Tab)"
               className="rounded border border-paper-edge bg-paper-warm px-1.5 py-0.5 text-[11px] font-medium text-ink-muted hover:border-ink/35 hover:text-ink"
             >
               Tab
             </button>
-            {suggestions.length > 1 && (
-              <button
-                type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  cycleGhost();
-                }}
-                title="Next suggestion (Alt + ])"
-                className="rounded px-1 py-0.5 text-[11px] text-ink-faint hover:bg-paper-warm hover:text-ink"
-              >
-                ›
-              </button>
-            )}
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                nextRecommendation();
+              }}
+              title="Next recommendation (Alt + ])"
+              className="rounded px-1 py-0.5 text-[11px] text-ink-faint hover:bg-paper-warm hover:text-ink"
+            >
+              ›
+            </button>
           </div>
         )}
 
-        {/* Quiet quill pen button (ONLY when AI is enabled in Settings — zero star icons!) */}
-        {aiEnabled && !activeSuggestion && (
+        {/* Quiet quill pen button to request fresh recommendations when dismissed or empty */}
+        {aiEnabled && !activeRecommendation && value === "" && (
           <button
             type="button"
             onMouseDown={(e) => {
               e.preventDefault();
               e.stopPropagation();
               inputRef.current?.focus();
-              void fetchPredictions(value);
+              void fetchRecommendations(true);
             }}
-            disabled={predicting}
-            title="Predict next line (press Tab to accept)"
-            aria-label="Predict next line"
+            disabled={loadingRec}
+            title="Show a recommendation (press Tab to accept)"
+            aria-label="Show a recommendation"
             className={`z-20 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-faint transition-opacity hover:bg-paper-warm hover:text-ink ${
-              predicting
+              loadingRec
                 ? "animate-pulse opacity-100 text-ink"
                 : focused
                   ? "opacity-75"
@@ -783,8 +794,8 @@ export function PaperBlankLine({
         )}
       </div>
 
-      {predictError && (
-        <p className="mt-1 pl-4 text-xs text-red-700">{predictError}</p>
+      {recError && (
+        <p className="mt-1 pl-4 text-xs text-red-700">{recError}</p>
       )}
     </div>
   );

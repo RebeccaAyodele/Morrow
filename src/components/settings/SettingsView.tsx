@@ -608,11 +608,11 @@ export function SettingsView({
             children: <RemindersSettingsCard appSettings={settings} />,
           })}
 
-          {/* 4. AI Planning Helper */}
+          {/* 5. Goal Recommendations */}
           {renderGroup({
             id: "ai",
-            title: "Writing Autocomplete",
-            subtitle: `${aiSummary} · Tab ghost-text predictions while writing`,
+            title: "Goal Recommendations",
+            subtitle: `${aiSummary} · Inline grey recommendations on blank lines`,
             icon: <Feather className="h-5 w-5" />,
             tapeColor: "#d8c7ff",
             children: (

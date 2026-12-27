@@ -278,7 +278,7 @@ export function MobileSettingsSheet({
 
           {renderSection(
             "ai",
-            "Writing Autocomplete",
+            "Goal Recommendations",
             aiView?.config.mode === "off"
               ? "Off (100% offline)"
               : aiView?.config.mode ?? "Off",
