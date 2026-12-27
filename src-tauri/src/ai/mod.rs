@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::time::Duration;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const KEYRING_SERVICE: &str = "com.morrow.desktop";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

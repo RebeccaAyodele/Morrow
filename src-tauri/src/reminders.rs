@@ -265,7 +265,7 @@ fn show_notification_with_image(
     title: &str,
     line1: &str,
     line2: &str,
-    hero_image: Option<&Path>,
+    _hero_image: Option<&Path>,
 ) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -284,7 +284,7 @@ fn show_notification_with_image(
         if !line2.trim().is_empty() {
             toast = toast.text2(line2);
         }
-        if let Some(img) = hero_image {
+        if let Some(img) = _hero_image {
             if img.exists() {
                 toast = toast.hero(img, "Morrow journal card");
             }
