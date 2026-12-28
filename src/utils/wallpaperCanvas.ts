@@ -206,13 +206,15 @@ export async function renderResolutionsWallpaperDataUrl(params: {
   settings: AppSettings;
   categories: Category[];
   yearlyGoalsByCategory: Record<string, Goal[]>;
+  layout?: "desktop" | "phone";
 }): Promise<string> {
   if (document.fonts?.ready) {
     await document.fonts.ready;
   }
 
-  const width = 1920;
-  const height = 1080;
+  const isPhone = params.layout === "phone";
+  const width = isPhone ? 1080 : 1920;
+  const height = isPhone ? 1920 : 1080;
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -228,18 +230,20 @@ export async function renderResolutionsWallpaperDataUrl(params: {
 
   drawBackground(ctx, width, height, template, tint);
 
-  // Subtle top title pill
+  // Subtle top title pill (shifted down on phone lock screens to clear the OS clock)
   const heading = params.settings.displayName
     ? `${params.settings.displayName} · ${params.activeYear}`
     : `Morrow · ${params.activeYear} Resolutions`;
 
   ctx.save();
-  ctx.font = '700 44px "Caveat", cursive';
+  ctx.font = isPhone
+    ? '700 42px "Caveat", cursive'
+    : '700 44px "Caveat", cursive';
   const titleWidth = ctx.measureText(heading).width;
-  const pillW = titleWidth + 72;
+  const pillW = Math.min(width - 96, titleWidth + 72);
   const pillH = 68;
-  const pillX = (width - pillW) / 2 + 30;
-  const pillY = 44;
+  const pillX = isPhone ? (width - pillW) / 2 : (width - pillW) / 2 + 30;
+  const pillY = isPhone ? 340 : 44;
 
   ctx.shadowColor = "rgba(45, 35, 20, 0.12)";
   ctx.shadowBlur = 18;
@@ -255,26 +259,39 @@ export async function renderResolutionsWallpaperDataUrl(params: {
   ctx.fillStyle = "#241f1a";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(heading, pillX + pillW / 2, pillY + pillH / 2 + 2);
+  ctx.fillText(
+    truncateLine(ctx, heading, pillW - 44),
+    pillX + pillW / 2,
+    pillY + pillH / 2 + 2,
+  );
   ctx.restore();
 
-  // Up to 6 category cards in a balanced 3x2 pinboard grid
-  // Leaves comfortable breathing room on the left for Windows desktop icons
+  // Up to 6 category cards
   const cards = params.categories.slice(0, 6);
-  const cols = cards.length <= 2 ? Math.max(cards.length, 1) : 3;
+  const cols = isPhone
+    ? cards.length <= 3
+      ? 1
+      : 2
+    : cards.length <= 2
+      ? Math.max(cards.length, 1)
+      : 3;
   const rows = Math.ceil(cards.length / cols) || 1;
 
-  const marginLeft = 190;
-  const marginRight = 110;
-  const marginTop = 152;
-  const marginBottom = 92;
-  const gapX = 56;
-  const gapY = 54;
+  const marginLeft = isPhone ? 68 : 190;
+  const marginRight = isPhone ? 68 : 110;
+  const marginTop = isPhone ? 452 : 152;
+  const marginBottom = isPhone ? 150 : 92;
+  const gapX = isPhone ? 36 : 56;
+  const gapY = isPhone ? 44 : 54;
 
   const availW = width - marginLeft - marginRight;
   const availH = height - marginTop - marginBottom;
-  const cardW = Math.min(480, (availW - gapX * (cols - 1)) / cols);
-  const cardH = Math.min(395, (availH - gapY * (rows - 1)) / rows);
+  const cardW = isPhone
+    ? Math.min(cols === 1 ? 820 : 460, (availW - gapX * (cols - 1)) / cols)
+    : Math.min(480, (availW - gapX * (cols - 1)) / cols);
+  const cardH = isPhone
+    ? Math.min(rows <= 2 ? 520 : 410, (availH - gapY * (rows - 1)) / rows)
+    : Math.min(395, (availH - gapY * (rows - 1)) / rows);
 
   const gridW = cardW * cols + gapX * (cols - 1);
   const gridH = cardH * rows + gapY * (rows - 1);
