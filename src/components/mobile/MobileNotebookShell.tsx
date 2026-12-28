@@ -102,7 +102,7 @@ export function MobileNotebookShell({
   const realWeek = weekOfMonthFromDay(now.getDate());
   const realTodayIso = toIsoDate(realYear, realMonth, now.getDate());
 
-  const [tab, setTab] = useState<MobileTab>("today");
+  const [tab, setTab] = useState<MobileTab>("board");
   const [flipDir, setFlipDir] = useState<"next" | "prev" | null>(null);
   const [flipCounter, setFlipCounter] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1647,9 +1647,9 @@ export function MobileNotebookShell({
       >
         {(
           [
-            { id: "today", label: "Today", icon: Sun },
-            { id: "week", label: "Week", icon: CalendarDays },
             { id: "board", label: "Year", icon: LayoutGrid },
+            { id: "week", label: "Week", icon: CalendarDays },
+            { id: "today", label: "Today", icon: Sun },
             { id: "wrapped", label: "Wrapped", icon: BookOpen },
           ] as const
         ).map(({ id, label, icon: Icon }) => {

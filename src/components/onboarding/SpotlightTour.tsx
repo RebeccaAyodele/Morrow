@@ -304,13 +304,13 @@ export const MOBILE_TOUR_STEPS: TourStep[] = [
   },
   {
     targetSelector: '[data-tour="mobile-page"]',
-    title: "1. Write & Swipe Like a Notebook",
-    body: "Tap the blank line to write directly on the paper, tap any line to cross it off, and swipe left or right (or tap the curled corner) to flip pages.",
+    title: "1. Start With Your Yearly Resolutions",
+    body: "Create a Category page (like Intellectual, Health, or Finance) and write your yearly resolutions straight on the paper. Swipe left or right to flip pages.",
   },
   {
     targetSelector: '[data-tour="mobile-bottom-nav"]',
-    title: "2. Today, Week, Year & Wrapped",
-    body: "Tap Year to set your Yearly Categories and drill into Months, Week for your unified weekly goals and days, Today for today's notepad, and Wrapped for progress.",
+    title: "2. Year, Week, Today & Wrapped",
+    body: "Follow your goals from Year (categories & months) into Week, Today's daily notepad, and your Wrapped progress scrapbook.",
   },
   {
     targetSelector: '[data-tour="mobile-settings-btn"]',
