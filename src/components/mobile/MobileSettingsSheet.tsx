@@ -1,10 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Bell,
   ChevronDown,
   Download,
   Feather,
   Palette,
+  RefreshCw,
+  Smartphone,
   Upload,
   Wifi,
 } from "lucide-react";
@@ -18,6 +20,7 @@ import type {
 import { AiSettingsCard } from "../settings/AiSettingsCard";
 import { LocalSyncCard } from "../settings/LocalSyncCard";
 import { RemindersSettingsCard } from "../settings/RemindersSettingsCard";
+import { UpdatesSettingsCard } from "../settings/UpdatesSettingsCard";
 
 interface MobileSettingsSheetProps {
   open: boolean;
@@ -26,6 +29,7 @@ interface MobileSettingsSheetProps {
   onClose: () => void;
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onUpdateAiView: (next: AiConfigView) => void;
+  onOpenWallpaper: () => void;
   onReplayTour: () => void;
   onReloadAll: () => Promise<void>;
 }
@@ -54,7 +58,13 @@ const MOBILE_SWATCHES = [
   "#6b4f3a",
 ];
 
-type SheetSection = "sync" | "design" | "reminders" | "ai" | "backup";
+type SheetSection =
+  | "sync"
+  | "design"
+  | "reminders"
+  | "ai"
+  | "updates"
+  | "backup";
 
 export function MobileSettingsSheet({
   open,
@@ -63,14 +73,26 @@ export function MobileSettingsSheet({
   onClose,
   onSaveSettings,
   onUpdateAiView,
+  onOpenWallpaper,
   onReplayTour,
   onReloadAll,
 }: MobileSettingsSheetProps) {
   const [openSection, setOpenSection] = useState<SheetSection | null>("sync");
+  const [nameDraft, setNameDraft] = useState(settings.displayName);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    setNameDraft(settings.displayName);
+  }, [settings.displayName]);
+
   if (!open) return null;
+
+  const commitName = () => {
+    const trimmed = nameDraft.trim();
+    if (trimmed === settings.displayName) return;
+    void onSaveSettings({ ...settings, displayName: trimmed });
+  };
 
   const activeTemplate = settings.backgroundTemplate || "gingham";
   const currentColor = settings.templateColors[activeTemplate] ?? "#a5d8ff";
@@ -239,6 +261,23 @@ export function MobileSettingsSheet({
                       }`}
                     />
                   ))}
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-paper-edge bg-white/85 px-2.5 py-0.5 text-xs text-ink-muted">
+                    <input
+                      type="color"
+                      value={currentColor}
+                      onChange={(e) =>
+                        void onSaveSettings({
+                          ...settings,
+                          templateColors: {
+                            ...settings.templateColors,
+                            [activeTemplate]: e.target.value,
+                          },
+                        })
+                      }
+                      className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
+                    />
+                    <span>Custom</span>
+                  </label>
                 </div>
               </div>
 
@@ -265,6 +304,17 @@ export function MobileSettingsSheet({
                   ))}
                 </div>
               </div>
+
+              <div className="border-t border-paper-edge/60 pt-3">
+                <button
+                  type="button"
+                  onClick={onOpenWallpaper}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-paper-edge bg-paper-warm px-3.5 py-2 text-sm font-semibold text-ink hover:bg-white"
+                >
+                  <Smartphone className="h-4 w-4 text-ink-muted" />
+                  <span>Phone Lock-Screen Wallpaper</span>
+                </button>
+              </div>
             </div>,
           )}
 
@@ -287,12 +337,47 @@ export function MobileSettingsSheet({
           )}
 
           {renderSection(
+            "updates",
+            "App Updates",
+            "Check GitHub Releases for newer APK",
+            <RefreshCw className="h-4 w-4" />,
+            <UpdatesSettingsCard />,
+          )}
+
+          {renderSection(
             "backup",
-            "Offline Backup & Year",
-            "Export or restore JSON · Switch year",
+            "Profile, Backup & Year",
+            settings.displayName
+              ? `${settings.displayName} · JSON backup · Year`
+              : "Journal name · Export or restore JSON",
             <Download className="h-4 w-4" />,
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div>
+                <label
+                  htmlFor="mobile-journal-name"
+                  className="block text-xs font-semibold text-ink-muted"
+                >
+                  Your name or journal title
+                </label>
+                <input
+                  id="mobile-journal-name"
+                  type="text"
+                  maxLength={40}
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  onBlur={commitName}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      commitName();
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                  placeholder="e.g. Rebecca's Journal"
+                  className="mt-1 w-full rounded-xl border border-paper-edge bg-white px-3 py-1.5 text-sm text-ink placeholder:text-ink-faint focus:border-ink/40 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 border-t border-paper-edge/60 pt-2.5">
                 <span className="text-sm text-ink">Active year</span>
                 <div className="flex items-center gap-2">
                   <button

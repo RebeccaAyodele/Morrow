@@ -247,6 +247,9 @@ function App() {
           onUpdateAiView={setAiView}
           onChangeYear={(year) => void handleYearChange(year)}
           onOpenCreateCategory={handleOpenCreate}
+          onEditCategory={handleOpenEdit}
+          onDeleteCategory={(cat) => setDeletingCategory(cat)}
+          onOpenWallpaper={() => setWallpaperOpen(true)}
           onQuickAddStarter={(starter) => void addCategory(starter)}
           onReplayTour={replayTour}
           onRefresh={refresh}
@@ -411,6 +414,7 @@ function App() {
       {settings && (
         <WallpaperModal
           open={wallpaperOpen}
+          isMobile={isMobile}
           activeYear={activeYear}
           settings={settings}
           categories={categories}

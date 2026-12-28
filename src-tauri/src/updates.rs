@@ -95,9 +95,15 @@ pub fn is_newer_version(current: &str, latest: &str) -> bool {
     cur.3 && !lat.3
 }
 
-fn pick_windows_installer_url(assets: Option<&Vec<Value>>, fallback_url: &str) -> String {
+fn pick_platform_installer_url(assets: Option<&Vec<Value>>, fallback_url: &str) -> String {
+    #[cfg(target_os = "android")]
+    let preferred_exts: &[&str] = &[".apk"];
+
+    #[cfg(not(target_os = "android"))]
+    let preferred_exts: &[&str] = &[".exe", ".msi"];
+
     if let Some(list) = assets {
-        for ext in [".exe", ".msi"] {
+        for ext in preferred_exts {
             if let Some(url) = list.iter().find_map(|asset| {
                 let name = asset.get("name")?.as_str()?.to_lowercase();
                 if name.ends_with(ext) {
@@ -188,7 +194,7 @@ pub async fn check_github_updates(
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    let download_url = pick_windows_installer_url(
+    let download_url = pick_platform_installer_url(
         body.get("assets").and_then(|v| v.as_array()),
         &release_url,
     );

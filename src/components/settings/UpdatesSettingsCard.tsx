@@ -68,8 +68,7 @@ export function UpdatesSettingsCard() {
       <div className="flex items-center justify-between gap-2">
         <p className="text-base text-ink-muted">
           Checks your public GitHub Releases only when you ask (or if you opt
-          in). New Windows installers upgrade in place without losing your
-          goals.
+          in). New installers upgrade in place without losing your goals.
         </p>
         <span className="shrink-0 rounded-full bg-paper-warm px-2.5 py-0.5 text-xs text-ink-muted">
           v{appVersion}

@@ -5,9 +5,11 @@ import {
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
+  Pencil,
   Plus,
   Settings,
   Sun,
+  Trash2,
 } from "lucide-react";
 import { morrowApi } from "../../api/morrow";
 import type {
@@ -47,6 +49,9 @@ interface MobileNotebookShellProps {
   onUpdateAiView: (next: AiConfigView) => void;
   onChangeYear: (year: number) => void;
   onOpenCreateCategory: () => void;
+  onEditCategory: (category: Category) => void;
+  onDeleteCategory: (category: Category) => void;
+  onOpenWallpaper: () => void;
   onQuickAddStarter: (starter: {
     name: string;
     description: string;
@@ -83,6 +88,9 @@ export function MobileNotebookShell({
   onUpdateAiView,
   onChangeYear,
   onOpenCreateCategory,
+  onEditCategory,
+  onDeleteCategory,
+  onOpenWallpaper,
   onQuickAddStarter,
   onReplayTour,
   onRefresh,
@@ -893,17 +901,37 @@ export function MobileNotebookShell({
             />
 
             <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-paper-edge/80 pb-2.5">
-              <div>
-                <h1 className="font-cursive text-4xl leading-none font-bold text-ink">
+              <div className="min-w-0">
+                <h1 className="font-cursive truncate text-4xl leading-none font-bold text-ink">
                   {activeCategory.name}
                 </h1>
                 <p className="mt-1 text-sm text-ink-muted">
                   {activeYear} Yearly Resolutions
                 </p>
               </div>
-              <span className="font-clean shrink-0 rounded-full border border-paper-edge bg-paper-warm px-2.5 py-0.5 text-[11px] text-ink-muted">
-                {doneYearly}/{activeYearly.length} done
-              </span>
+              <div className="flex shrink-0 items-center gap-1">
+                <span className="font-clean rounded-full border border-paper-edge bg-paper-warm px-2.5 py-0.5 text-[11px] text-ink-muted">
+                  {doneYearly}/{activeYearly.length} done
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onEditCategory(activeCategory)}
+                  aria-label={`Edit ${activeCategory.name}`}
+                  title="Edit category"
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-ink-muted hover:bg-paper-warm hover:text-ink"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDeleteCategory(activeCategory)}
+                  aria-label={`Delete ${activeCategory.name}`}
+                  title="Delete category"
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-ink-muted hover:bg-red-50 hover:text-red-700"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
             <div className="mobile-ruled-body no-scrollbar flex-1 overflow-y-auto pr-1">
@@ -1511,6 +1539,44 @@ export function MobileNotebookShell({
             </button>
             <span className="pr-2 text-xs text-ink-muted">· Yearly</span>
           </div>
+        ) : tab === "week" ? (
+          <div className="paper-card inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-base text-ink shadow-xs">
+            <button
+              type="button"
+              onClick={() => {
+                if (weekMonth > 1) {
+                  setWeekMonth(weekMonth - 1);
+                  setWeekNum(1);
+                  setWeekPageIdx(0);
+                  triggerFlip("prev");
+                }
+              }}
+              disabled={weekMonth <= 1}
+              aria-label="Previous month"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-ink-muted hover:bg-paper-warm hover:text-ink disabled:opacity-30"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="px-1 text-base font-semibold text-ink">
+              {MONTH_SHORT[weekMonth - 1]} · Week {safeWeekNum}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (weekMonth < 12) {
+                  setWeekMonth(weekMonth + 1);
+                  setWeekNum(1);
+                  setWeekPageIdx(0);
+                  triggerFlip("next");
+                }
+              }}
+              disabled={weekMonth >= 12}
+              aria-label="Next month"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-ink-muted hover:bg-paper-warm hover:text-ink disabled:opacity-30"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
         ) : (
           <button
             type="button"
@@ -1618,6 +1684,10 @@ export function MobileNotebookShell({
         onClose={() => setSettingsOpen(false)}
         onSaveSettings={onSaveSettings}
         onUpdateAiView={onUpdateAiView}
+        onOpenWallpaper={() => {
+          setSettingsOpen(false);
+          onOpenWallpaper();
+        }}
         onReplayTour={() => {
           setSettingsOpen(false);
           onReplayTour();
