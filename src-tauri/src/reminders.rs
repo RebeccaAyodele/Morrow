@@ -7,6 +7,15 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
+#[cfg(mobile)]
+use tauri_plugin_notification::{PermissionState, Schedule, ScheduleInterval};
+
+#[cfg(mobile)]
+const MOBILE_DAILY_NOTIFICATION_ID: i32 = 4101;
+#[cfg(mobile)]
+const MOBILE_WEEKLY_NOTIFICATION_ID: i32 = 4102;
+#[cfg(mobile)]
+const MOBILE_MONTHLY_NOTIFICATION_ID: i32 = 4103;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -201,7 +210,10 @@ pub fn evaluate_due_reminders(
         } else if !week_goals.is_empty() {
             let (l1, l2) = summarize_items(week_goals, "");
             (
-                format!("Today in Morrow · {short_month} {} (Week {wom} focus)", now.day()),
+                format!(
+                    "Today in Morrow · {short_month} {} (Week {wom} focus)",
+                    now.day()
+                ),
                 l1,
                 l2,
             )
@@ -294,18 +306,275 @@ fn show_notification_with_image(
         }
     }
 
+    #[cfg(mobile)]
+    {
+        ensure_mobile_notification_permission(app, true)?;
+    }
+
     let body = if line2.trim().is_empty() {
         line1.to_string()
     } else {
         format!("{line1}\n{line2}")
     };
 
-    app.notification()
+    #[allow(unused_mut)]
+    let mut builder = app
+        .notification()
         .builder()
         .title(title)
         .body(&body)
+        .auto_cancel();
+
+    #[cfg(mobile)]
+    {
+        builder = builder.large_body(&body);
+    }
+
+    builder
         .show()
-        .map_err(|e| format!("Could not display Windows notification: {e}"))
+        .map_err(|e| format!("Could not display local notification: {e}"))
+}
+
+#[cfg(mobile)]
+fn ensure_mobile_notification_permission(
+    app: &AppHandle,
+    prompt_user: bool,
+) -> Result<bool, String> {
+    let state = app
+        .notification()
+        .permission_state()
+        .map_err(|e| format!("Could not check notification permission: {e}"))?;
+    if state == PermissionState::Granted {
+        return Ok(true);
+    }
+    if !prompt_user {
+        return Ok(false);
+    }
+    let next = app
+        .notification()
+        .request_permission()
+        .map_err(|e| format!("Could not request notification permission: {e}"))?;
+    if next == PermissionState::Granted {
+        Ok(true)
+    } else {
+        Err(
+            "Notification permission was denied. Enable notifications for Morrow in Android Settings."
+                .to_string(),
+        )
+    }
+}
+
+/// Registers (or clears) native Android scheduled notifications using AlarmManager
+/// so daily, weekly (Monday), and monthly (1st) reminders still fire when Morrow is closed.
+pub fn sync_mobile_schedules(
+    app: &AppHandle,
+    db: &Database,
+    prompt_permission: bool,
+) -> Result<(), String> {
+    #[cfg(not(mobile))]
+    {
+        let _ = (app, db, prompt_permission);
+        Ok(())
+    }
+
+    #[cfg(mobile)]
+    {
+        let settings = db.get_reminder_settings()?;
+        let _ = app.notification().cancel(vec![
+            MOBILE_DAILY_NOTIFICATION_ID,
+            MOBILE_WEEKLY_NOTIFICATION_ID,
+            MOBILE_MONTHLY_NOTIFICATION_ID,
+        ]);
+
+        if !settings.enabled {
+            return Ok(());
+        }
+
+        let granted = ensure_mobile_notification_permission(app, prompt_permission)?;
+        if !granted {
+            return Ok(());
+        }
+
+        let (hour, minute) = parse_hhmm(&settings.morning_time);
+        let now = Local::now().naive_local();
+        let today_iso = format!("{:04}-{:02}-{:02}", now.year(), now.month(), now.day());
+        let wom = week_of_month(now.day());
+
+        let today_tasks = db
+            .list_active_daily_task_titles(&today_iso)
+            .unwrap_or_default();
+        let week_goals = db
+            .list_active_weekly_goal_titles(now.year(), now.month() as i32, wom)
+            .unwrap_or_default();
+        let month_objectives = db
+            .list_active_monthly_objective_titles(now.year(), now.month() as i32)
+            .unwrap_or_default();
+
+        if settings.daily_enabled {
+            let (title, lines): (String, Vec<String>) = if !today_tasks.is_empty() {
+                (
+                    format!("Today in Morrow ({} left)", today_tasks.len()),
+                    today_tasks
+                        .iter()
+                        .take(5)
+                        .map(|t| format!("• {}", t.trim()))
+                        .collect(),
+                )
+            } else if !week_goals.is_empty() {
+                (
+                    "Good Morning · Morrow".to_string(),
+                    week_goals
+                        .iter()
+                        .take(5)
+                        .map(|t| format!("• {}", t.trim()))
+                        .collect(),
+                )
+            } else {
+                (
+                    "Good Morning · Morrow".to_string(),
+                    vec![
+                        "Open your Morrow notebook whenever you're ready to plan today."
+                            .to_string(),
+                    ],
+                )
+            };
+
+            let summary_body = lines.first().cloned().unwrap_or_default();
+            let mut builder = app
+                .notification()
+                .builder()
+                .id(MOBILE_DAILY_NOTIFICATION_ID)
+                .title(&title)
+                .body(&summary_body)
+                .auto_cancel()
+                .schedule(Schedule::Interval {
+                    interval: ScheduleInterval {
+                        hour: Some(hour as u8),
+                        minute: Some(minute as u8),
+                        second: Some(0),
+                        ..Default::default()
+                    },
+                    allow_while_idle: true,
+                });
+
+            if lines.len() > 1 {
+                for line in &lines {
+                    builder = builder.inbox_line(line);
+                }
+                builder = builder.summary("Morrow daily reminder");
+            } else {
+                builder = builder.large_body(&summary_body);
+            }
+
+            builder
+                .show()
+                .map_err(|e| format!("Could not schedule daily reminder: {e}"))?;
+        }
+
+        if settings.weekly_enabled {
+            let lines: Vec<String> = if !week_goals.is_empty() {
+                week_goals
+                    .iter()
+                    .take(5)
+                    .map(|t| format!("• {}", t.trim()))
+                    .collect()
+            } else {
+                vec!["Start the week gently: review last week's Wrapped and jot down your weekly goals.".to_string()]
+            };
+            let summary_body = lines.first().cloned().unwrap_or_default();
+            let mut builder = app
+                .notification()
+                .builder()
+                .id(MOBILE_WEEKLY_NOTIFICATION_ID)
+                .title("New Week in Morrow")
+                .body(&summary_body)
+                .auto_cancel()
+                .schedule(Schedule::Interval {
+                    interval: ScheduleInterval {
+                        weekday: Some(2), // 1 = Sunday, 2 = Monday
+                        hour: Some(hour as u8),
+                        minute: Some(minute as u8),
+                        second: Some(0),
+                        ..Default::default()
+                    },
+                    allow_while_idle: true,
+                });
+
+            if lines.len() > 1 {
+                for line in &lines {
+                    builder = builder.inbox_line(line);
+                }
+                builder = builder.summary("Morrow weekly reminder");
+            } else {
+                builder = builder.large_body(&summary_body);
+            }
+
+            builder
+                .show()
+                .map_err(|e| format!("Could not schedule weekly reminder: {e}"))?;
+        }
+
+        if settings.monthly_enabled {
+            let lines: Vec<String> = if !month_objectives.is_empty() {
+                month_objectives
+                    .iter()
+                    .take(5)
+                    .map(|t| format!("• {}", t.trim()))
+                    .collect()
+            } else {
+                vec![
+                    "A fresh month begins! Check last month's Wrapped and pin your monthly steps."
+                        .to_string(),
+                ]
+            };
+            let summary_body = lines.first().cloned().unwrap_or_default();
+            let mut builder = app
+                .notification()
+                .builder()
+                .id(MOBILE_MONTHLY_NOTIFICATION_ID)
+                .title("New Month in Morrow")
+                .body(&summary_body)
+                .auto_cancel()
+                .schedule(Schedule::Interval {
+                    interval: ScheduleInterval {
+                        day: Some(1),
+                        hour: Some(hour as u8),
+                        minute: Some(minute as u8),
+                        second: Some(0),
+                        ..Default::default()
+                    },
+                    allow_while_idle: true,
+                });
+
+            if lines.len() > 1 {
+                for line in &lines {
+                    builder = builder.inbox_line(line);
+                }
+                builder = builder.summary("Morrow monthly reminder");
+            } else {
+                builder = builder.large_body(&summary_body);
+            }
+
+            builder
+                .show()
+                .map_err(|e| format!("Could not schedule monthly reminder: {e}"))?;
+        }
+
+        Ok(())
+    }
+}
+
+/// Silently refreshes Android scheduled notifications after goal edits or Wi-Fi sync
+/// without prompting for permission if the user hasn't enabled notifications yet.
+pub fn refresh_mobile_schedules_quiet(app: &AppHandle, db: &Database) {
+    #[cfg(mobile)]
+    {
+        let _ = sync_mobile_schedules(app, db, false);
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = (app, db);
+    }
 }
 
 pub fn send_preview_notification(
@@ -384,17 +653,32 @@ pub fn send_preview_notification(
 }
 
 pub fn spawn_reminder_loop(app: AppHandle) {
-    std::thread::spawn(move || {
-        // Brief initial pause so the window settles cleanly on launch
-        std::thread::sleep(Duration::from_secs(6));
+    #[cfg(mobile)]
+    {
+        std::thread::spawn(move || {
+            // Brief pause so the Android activity & WebView finish loading before requesting permission
+            std::thread::sleep(Duration::from_secs(3));
+            if let Some(db) = app.try_state::<Database>() {
+                let _ = sync_mobile_schedules(&app, &db, true);
+            }
+        });
+    }
 
-        loop {
-            check_and_fire_once(&app);
-            std::thread::sleep(Duration::from_secs(60));
-        }
-    });
+    #[cfg(not(mobile))]
+    {
+        std::thread::spawn(move || {
+            // Brief initial pause so the window settles cleanly on launch
+            std::thread::sleep(Duration::from_secs(6));
+
+            loop {
+                check_and_fire_once(&app);
+                std::thread::sleep(Duration::from_secs(60));
+            }
+        });
+    }
 }
 
+#[cfg(not(mobile))]
 fn check_and_fire_once(app: &AppHandle) {
     let Some(db) = app.try_state::<Database>() else {
         return;

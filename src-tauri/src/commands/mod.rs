@@ -64,35 +64,59 @@ pub fn list_goals(
 }
 
 #[tauri::command]
-pub fn create_goal(db: State<'_, Database>, input: CreateGoalInput) -> Result<Goal, String> {
-    db.create_goal(input)
+pub fn create_goal(
+    app: tauri::AppHandle,
+    db: State<'_, Database>,
+    input: CreateGoalInput,
+) -> Result<Goal, String> {
+    let created = db.create_goal(input)?;
+    reminders::refresh_mobile_schedules_quiet(&app, &db);
+    Ok(created)
 }
 
 #[tauri::command]
-pub fn update_goal(db: State<'_, Database>, input: UpdateGoalInput) -> Result<Goal, String> {
-    db.update_goal(input)
+pub fn update_goal(
+    app: tauri::AppHandle,
+    db: State<'_, Database>,
+    input: UpdateGoalInput,
+) -> Result<Goal, String> {
+    let updated = db.update_goal(input)?;
+    reminders::refresh_mobile_schedules_quiet(&app, &db);
+    Ok(updated)
 }
 
 #[tauri::command]
 pub fn set_goal_status(
+    app: tauri::AppHandle,
     db: State<'_, Database>,
     id: String,
     status: String,
 ) -> Result<Goal, String> {
-    db.set_goal_status(&id, &status)
+    let updated = db.set_goal_status(&id, &status)?;
+    reminders::refresh_mobile_schedules_quiet(&app, &db);
+    Ok(updated)
 }
 
 #[tauri::command]
 pub fn reschedule_goal(
+    app: tauri::AppHandle,
     db: State<'_, Database>,
     input: RescheduleGoalInput,
 ) -> Result<Goal, String> {
-    db.reschedule_goal(input)
+    let updated = db.reschedule_goal(input)?;
+    reminders::refresh_mobile_schedules_quiet(&app, &db);
+    Ok(updated)
 }
 
 #[tauri::command]
-pub fn delete_goal(db: State<'_, Database>, id: String) -> Result<(), String> {
-    db.delete_goal(&id)
+pub fn delete_goal(
+    app: tauri::AppHandle,
+    db: State<'_, Database>,
+    id: String,
+) -> Result<(), String> {
+    db.delete_goal(&id)?;
+    reminders::refresh_mobile_schedules_quiet(&app, &db);
+    Ok(())
 }
 
 #[tauri::command]
@@ -208,10 +232,13 @@ pub fn export_journal_backup(db: State<'_, Database>) -> Result<String, String> 
 
 #[tauri::command]
 pub fn import_journal_backup(
+    app: tauri::AppHandle,
     db: State<'_, Database>,
     raw_json: String,
 ) -> Result<DbStatus, String> {
-    db.import_backup_json(&raw_json)
+    let status = db.import_backup_json(&raw_json)?;
+    reminders::refresh_mobile_schedules_quiet(&app, &db);
+    Ok(status)
 }
 
 // -----------------------------------------------------------------------------
@@ -242,10 +269,13 @@ pub fn get_reminder_settings(db: State<'_, Database>) -> Result<ReminderSettings
 
 #[tauri::command]
 pub fn update_reminder_settings(
+    app: tauri::AppHandle,
     db: State<'_, Database>,
     settings: ReminderSettings,
 ) -> Result<ReminderSettings, String> {
-    db.save_reminder_settings(settings)
+    let saved = db.save_reminder_settings(settings)?;
+    reminders::sync_mobile_schedules(&app, &db, saved.enabled)?;
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -329,9 +359,12 @@ pub fn sync_stop_host(host: State<'_, SyncHostManager>) -> SyncHostStatus {
 
 #[tauri::command]
 pub async fn sync_with_peer(
+    app: tauri::AppHandle,
     db: State<'_, Database>,
     peer_url: String,
     passphrase: String,
 ) -> Result<SyncPeerResult, String> {
-    sync::sync_with_peer(&db, &peer_url, &passphrase).await
+    let result = sync::sync_with_peer(&db, &peer_url, &passphrase).await?;
+    reminders::refresh_mobile_schedules_quiet(&app, &db);
+    Ok(result)
 }

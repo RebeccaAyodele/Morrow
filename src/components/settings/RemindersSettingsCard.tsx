@@ -62,8 +62,8 @@ export function RemindersSettingsCard({
       await morrowApi.sendTestReminder(kind, dataUrl);
       setPreviewMsg(
         kind === "today"
-          ? "Sent today's task card to Windows notifications."
-          : "Sent this week's goal card to Windows notifications.",
+          ? "Sent today's task reminder notification."
+          : "Sent this week's goal reminder notification.",
       );
     } catch (err) {
       setPreviewMsg(String(err));
@@ -77,8 +77,8 @@ export function RemindersSettingsCard({
   return (
     <div className="space-y-4">
       <p className="text-base text-ink-muted">
-        100% local Windows notifications with a snapshot card of your tasks—no
-        internet or accounts required.
+        100% local notifications right on this device, with no internet or
+        accounts required.
       </p>
 
       <div className="space-y-4">
@@ -196,7 +196,7 @@ export function RemindersSettingsCard({
               </div>
               <img
                 src={previewImage}
-                alt="Morrow Windows notification card preview"
+                alt="Morrow notification card preview"
                 className="w-full max-w-md rounded-lg border border-paper-edge/60"
               />
             </div>
