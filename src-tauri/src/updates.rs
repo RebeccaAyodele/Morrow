@@ -99,7 +99,10 @@ fn pick_platform_installer_url(assets: Option<&Vec<Value>>, fallback_url: &str) 
     #[cfg(target_os = "android")]
     let preferred_exts: &[&str] = &[".apk"];
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "macos")]
+    let preferred_exts: &[&str] = &[".dmg"];
+
+    #[cfg(not(any(target_os = "android", target_os = "macos")))]
     let preferred_exts: &[&str] = &[".exe", ".msi"];
 
     if let Some(list) = assets {

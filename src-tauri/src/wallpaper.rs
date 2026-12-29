@@ -68,9 +68,34 @@ fn apply_os_wallpaper(path: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+fn apply_os_wallpaper(path: &std::path::Path) -> Result<(), String> {
+    let path_str = path
+        .to_str()
+        .ok_or_else(|| "Wallpaper path contains invalid UTF-8 characters.".to_string())?;
+    let escaped = path_str.replace('\\', "\\\\").replace('"', "\\\"");
+    let script = format!(
+        "tell application \"System Events\" to tell every desktop to set picture to POSIX file \"{escaped}\""
+    );
+    let output = std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(&script)
+        .output()
+        .map_err(|e| format!("Could not run macOS wallpaper command: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "macOS declined the wallpaper update request ({}). You can still click Save PNG and set it in System Settings.",
+            stderr.trim()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn apply_os_wallpaper(_path: &std::path::Path) -> Result<(), String> {
-    Err("Setting desktop wallpaper automatically is currently supported on Windows only.".to_string())
+    Err("Setting desktop wallpaper automatically is currently supported on Windows and macOS only.".to_string())
 }
 
 #[cfg(test)]

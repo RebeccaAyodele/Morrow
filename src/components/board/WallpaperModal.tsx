@@ -289,7 +289,7 @@ export function WallpaperModal({
                   ? "Applying…"
                   : applied
                     ? "Update Wallpaper Again"
-                    : "Set as Windows Wallpaper"}
+                    : "Set as Desktop Wallpaper"}
               </span>
             </button>
           )}
